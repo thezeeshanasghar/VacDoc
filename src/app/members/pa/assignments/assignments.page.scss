@@ -85,6 +85,48 @@
   margin-top: 12px;
 }
 
+// ── New for you · visit later (future scheduled visits assigned in last 48 h) ──
+.new-later {
+  margin: 10px 12px 0;
+  background: #fff7e8;
+  border: 1px solid #f0d49c;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.new-later-title {
+  font-weight: 800;
+  color: #8a5a0d;
+  font-size: 12px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.new-later-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #f0e0bd;
+  border-radius: 6px;
+  padding: 8px 10px;
+  cursor: pointer;
+  b { font-weight: 800; }
+}
+.new-later-who { min-width: 0; }
+.new-later-sub { color: #6b7b80; font-size: 12px; }
+.new-later-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e5f0f3;
+  color: #14576a;
+  white-space: nowrap;
+}
+
 // ── Empty state ───────────────────────────────────────────────────────────────
 .empty-state {
   text-align: center;

@@ -385,6 +385,27 @@ export class AssignmentsPage {
     this.dueFilter = filter;
   }
 
+  // Future-dated scheduled visits wait in Others (spec §53), so a fresh one was invisible on
+  // Today. List those assigned in the last 48 h above Today; tapping opens Others.
+  get newLaterVisits(): any[] {
+    const cutoff = Date.now() - 48 * 3600 * 1000;
+    const t = this.todayKey();
+    return this.assignments.filter(a => {
+      if (!a.IsScheduledVisit || !a.TargetDate || this.dayKeyOf(a.TargetDate) <= t || this.isTodayBucket(a)) { return false; }
+      const at = parseInstant(a.AssignedAt);
+      return !!at && at.getTime() >= cutoff;
+    });
+  }
+
+  newVisitDoses(a: any): string {
+    const names = (a.Schedules || []).map(function(s: any) { return s.DoseName; }).filter(function(n: any) { return !!n; });
+    return names.join(', ');
+  }
+
+  newVisitWhen(a: any): string {
+    return formatDay(a.TargetDate, 'EEE dd MMM') + (a.WindowStart ? ' · ' + a.WindowStart : '');
+  }
+
   // ── Search + given-date filter ──────────────────────────────────────────────
   // Only rows still on this list (API drops cash-confirmed ones) feed the calendar, so a
   // day is enabled only if a vaccine/sale on it is still awaiting this PA's handover.

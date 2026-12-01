@@ -1,7 +1,7 @@
 import { ScheduleVisitModel, emptyVisit, visitPayload, rememberArea } from 'src/app/shared/schedule-visit/schedule-visit.component';
-import { diffDays, formatDay, parseDay, today } from 'src/app/shared/time';
+import { diffDays, formatDay, parseDay, parseInstant, today } from 'src/app/shared/time';
 import { Component } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { LoadingController, AlertController, Platform } from '@ionic/angular';
 import { Storage } from '@ionic/storage';
 import { forkJoin } from 'rxjs';
@@ -48,6 +48,14 @@ export class BookingsPage {
   paGuidelines: string = '';
   paTargetDate: string = '';
   assignVisit: ScheduleVisitModel = emptyVisit();
+  // Parent's preferred day when it is already past (the prefill moves to today).
+  parentAskedFor: string = '';
+  // Home booking whose "Confirm without PA" warning is showing.
+  confirmNoPaId: number = 0;
+  // Create refused because a not-yet-started visit already holds the group: offer Reassign.
+  blocked: any = null;
+  // ?open=<bookingId> from the bell; opened once the list has loaded.
+  private pendingOpenId: number = 0;
 
   constructor(
     public loadingController: LoadingController,
@@ -60,7 +68,77 @@ export class BookingsPage {
     private vaccineService: VaccineService,
     private platform: Platform,
     private router: Router,
-  ) {}
+    private route: ActivatedRoute,
+  ) {
+    this.route.queryParamMap.subscribe((q) => {
+      const id = Number(q.get('open') || 0);
+      if (id) {
+        this.pendingOpenId = id;
+        if (this.allBookings.length > 0) { this.openPending(); }
+      }
+    });
+  }
+
+  // Expand and scroll to the booking the notification pointed at. A hidden twin opens its
+  // visible request; a filter that hides it is cleared first.
+  private openPending() {
+    const id = this.pendingOpenId;
+    if (!id) { return; }
+    let target = this.allBookings.find((b: any) => b.Id === id);
+    if (!target) { return; }
+    this.pendingOpenId = 0;
+    if (this.isHiddenTwin(target)) {
+      const first = this.pendingTwins(target).concat([target]).sort((x: any, y: any) => x.Id - y.Id)[0];
+      target = first;
+    }
+    if (this.bookings.indexOf(target) === -1) {
+      this.selectedStatus = '';
+      this.selectedType = '';
+      this.selectedClinicId = '';
+      this.selectedCity = '';
+      this.fromDate = '';
+      this.toDate = '';
+      this.searchText = '';
+      this.applyFilters();
+    }
+    if (this.expandedId !== target.Id) { this.toggleExpand(target); }
+    const elId = 'booking-' + target.Id;
+    setTimeout(() => {
+      const el = document.getElementById(elId);
+      if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }, 150);
+  }
+
+  // Pending requests of the same child, type and preferred day (parent app double-submits).
+  pendingTwins(b: any): any[] {
+    if (!b || b.Status !== 'Pending') { return []; }
+    const day = b.PreferredDate ? String(b.PreferredDate).slice(0, 10) : '';
+    return this.allBookings.filter((o: any) => o.Id !== b.Id && o.Status === 'Pending'
+      && o.ChildId === b.ChildId && o.Type === b.Type
+      && (o.PreferredDate ? String(o.PreferredDate).slice(0, 10) : '') === day);
+  }
+
+  // Only the oldest request of a twin set is listed; the rest are folded into it.
+  private isHiddenTwin(b: any): boolean {
+    return this.pendingTwins(b).some((o: any) => o.Id < b.Id);
+  }
+
+  twinNote(b: any): string {
+    const twins = this.pendingTwins(b);
+    if (twins.length === 0) { return ''; }
+    const mine = parseInstant(b.CreatedAt);
+    let gapMs = 0;
+    twins.forEach((o: any) => {
+      const t = parseInstant(o.CreatedAt);
+      if (mine && t) { gapMs = Math.max(gapMs, Math.abs(t.getTime() - mine.getTime())); }
+    });
+    const sec = Math.round(gapMs / 1000);
+    const gap = sec < 60 ? sec + ' s' : sec < 3600 ? Math.round(sec / 60) + ' min'
+      : sec < 86400 ? Math.round(sec / 3600) + ' h' : Math.round(sec / 86400) + ' d';
+    const n = twins.length;
+    return n + ' more request' + (n > 1 ? 's' : '') + ' for this child sent ' + gap + ' apart. '
+      + (n > 1 ? 'They close' : 'It closes') + ' when you assign.';
+  }
 
   ionViewWillEnter() {
     this.storage.get(environment.USER).then((user) => {
@@ -217,6 +295,7 @@ export class BookingsPage {
     }, callerUserId, securityStamp).subscribe(
       (r) => {
         if (r && r.IsSuccess) {
+          this.pendingTwins(booking).forEach((t: any) => { t.Status = 'Dismissed'; });
           booking.Status = 'Confirmed';
           booking.DoctorComment = this.doctorComment;
           this.expandedId = 0;
@@ -226,11 +305,47 @@ export class BookingsPage {
           rememberArea(this.assignVisit.area);
           this.assignVisit = emptyVisit();
           this.toastService.create('PA assigned and booking confirmed. Parent notified.');
+        } else if (r && r.BlockedByAssignment && !r.BlockingStarted) {
+          // A visit nobody has started holds this group: show who has it and offer Reassign.
+          const pa = this.paList.find((p: any) => p.Id === this.selectedPAId);
+          this.blocked = {
+            bookingId: booking.Id,
+            assignmentId: r.BlockingAssignmentId,
+            holderName: r.BlockingPaName || 'another PA',
+            when: r.BlockingTargetDate || '',
+            assigned: r.BlockingAssignedDate || '',
+            newPaName: pa ? pa.Name : 'this PA'
+          };
         } else {
           this.toastService.create((r && r.Message) ? r.Message : 'PA assignment failed.', 'danger');
         }
       },
       (err) => { this.toastService.create('PA assignment failed.', 'danger'); }
+    );
+  }
+
+  // Moves the existing (unstarted) visit to the PA picked here, then confirms this booking.
+  async reassignBlocked(booking: any) {
+    if (!this.blocked || !this.selectedPAId) { return; }
+    const callerUserId = this.usertype && this.usertype.Id ? Number(this.usertype.Id) : undefined;
+    const securityStamp = await this.storage.get(environment.SECURITY_STAMP);
+    const asgId = this.blocked.assignmentId;
+    const newName = this.blocked.newPaName;
+    this.paService.reassignAssignment(asgId, this.selectedPAId, null, null, callerUserId, securityStamp, 'Reassigned from Bookings').subscribe(
+      (r) => {
+        if (r && r.IsSuccess) {
+          this.blocked = null;
+          if (booking.Status === 'Pending') {
+            this.confirmBooking(booking, 'Visit reassigned to ' + newName + ' and booking confirmed.');
+          } else {
+            this.expandedId = 0;
+            this.toastService.create('Visit reassigned to ' + newName + '.');
+          }
+        } else {
+          this.toastService.create((r && r.Message) ? r.Message : 'Reassign failed.', 'danger');
+        }
+      },
+      (err) => { this.toastService.create('Reassign failed.', 'danger'); }
     );
   }
 
@@ -303,6 +418,7 @@ export class BookingsPage {
             this.allBookings = res.ResponseData || [];
             this.refreshCityOptions();
             this.applyFilters();
+            this.openPending();
           } else {
             this.toastService.create((res && res.Message) ? res.Message : 'Failed to load bookings', 'danger');
           }
@@ -414,6 +530,7 @@ export class BookingsPage {
       if (this.selectedCity && (b.City || '') !== this.selectedCity) { return false; }
       if (this.fromDate && (!b.PreferredDate || b.PreferredDate.slice(0, 10) < this.fromDate)) { return false; }
       if (this.toDate && (!b.PreferredDate || b.PreferredDate.slice(0, 10) > this.toDate)) { return false; }
+      if (this.isHiddenTwin(b)) { return false; }
       if (search) {
         const haystack = ((b.ChildName || '') + ' ' + (b.FatherName || '') + ' ' + (b.Phone || '')).toLowerCase();
         if (haystack.indexOf(search) === -1) { return false; }
@@ -431,9 +548,14 @@ export class BookingsPage {
       this.selectedPAId = 0;
       this.paGuidelines = '';
       this.assignVisit = emptyVisit();
+      this.confirmNoPaId = 0;
+      this.blocked = null;
       // Auto-fill Target Date from what the parent actually requested — the doctor can
-      // still change it before assigning.
-      this.paTargetDate = booking.PreferredDate ? String(booking.PreferredDate).slice(0, 10) : today();
+      // still change it before assigning. Never a past day: the server refuses those.
+      const pref = booking.PreferredDate ? String(booking.PreferredDate).slice(0, 10) : '';
+      const t = today();
+      this.paTargetDate = pref && pref >= t ? pref : t;
+      this.parentAskedFor = pref && pref < t ? formatDay(pref, 'dd MMM') : '';
       if (booking.Type === 'HomeBooked' && booking.ChildId) { this.loadBookedGroup(booking); }
     }
   }
@@ -450,14 +572,17 @@ export class BookingsPage {
     );
   }
 
-  confirmBooking(booking: any) {
+  confirmBooking(booking: any, doneMessage?: string) {
+    this.confirmNoPaId = 0;
     this.bookingService.confirm(booking.Id, this.doctorComment).subscribe(
       (res) => {
         if (res && res.IsSuccess) {
+          // The server dismisses this request's pending twins; mirror that locally.
+          this.pendingTwins(booking).forEach((t: any) => { t.Status = 'Dismissed'; });
           booking.Status = 'Confirmed';
           booking.DoctorComment = this.doctorComment;
           this.expandedId = 0;
-          this.toastService.create('Booking confirmed.');
+          this.toastService.create(doneMessage || 'Booking confirmed.');
         } else {
           this.toastService.create((res && res.Message) ? res.Message : 'Failed to confirm', 'danger');
         }
@@ -478,6 +603,7 @@ export class BookingsPage {
             this.bookingService.cancel(booking.Id, this.doctorComment).subscribe(
               (res) => {
                 if (res && res.IsSuccess) {
+                  this.pendingTwins(booking).forEach((t: any) => { t.Status = 'Dismissed'; });
                   booking.Status = 'Cancelled';
                   booking.DoctorComment = this.doctorComment;
                   this.expandedId = 0;

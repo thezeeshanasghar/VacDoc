@@ -2097,7 +2097,9 @@ removal(type: string){
         });
       } else {
         this.assigningPA = false;
-        if (res && res.BlockedByAssignment) {
+        if (res && res.BlockedByAssignment && !res.BlockingStarted) {
+          this.presentUnstartedHolderAlert(res, pa);
+        } else if (res && res.BlockedByAssignment) {
           this.presentBlockedAssignmentAlert(res);
         } else {
           this.toastService.create((res && res.Message) || 'Failed to assign', 'danger');
@@ -2120,6 +2122,37 @@ removal(type: string){
   // was correctly given and paid, and same-PA Reassign doesn't touch IsCashConfirmedByDoctor
   // at all. This explains the real cause and deep-links to the one action that actually
   // unblocks it — confirming the prior visit's invoice in Payment Reconciliation.
+  // The group is held by a visit nobody has started (nothing given, no invoice). Create no
+  // longer auto-deletes it (that silently took the first PA's visit away), so offer to move it.
+  async presentUnstartedHolderAlert(res: any, pa: any) {
+    const holder = res.BlockingPaName || 'another PA';
+    const when = res.BlockingTargetDate ? ' for ' + res.BlockingTargetDate : '';
+    const assigned = res.BlockingAssignedDate ? ' (assigned ' + res.BlockingAssignedDate + ')' : '';
+    const alert = await this.alertController.create({
+      header: 'Already with ' + holder,
+      cssClass: 'vac-confirm',
+      message: 'This group is already with ' + holder + when + assigned + '. Use Reassign to move it.',
+      buttons: [
+        { text: 'Keep ' + holder, role: 'cancel', cssClass: 'alert-btn-neutral' },
+        {
+          text: 'Reassign to ' + pa.Name,
+          handler: () => {
+            const managerId = this.usertype === 'MANAGER' && this.managerId ? this.managerId : null;
+            this.paService.reassignAssignment(res.BlockingAssignmentId, pa.Id, null, managerId, this.callerUserId, this.securityStamp).subscribe(r => {
+              if (r && r.IsSuccess) {
+                this.toastService.create('Reassigned to ' + pa.Name, 'success');
+                this.loadActiveAssignment();
+              } else {
+                this.toastService.create((r && r.Message) || 'Reassign failed', 'danger');
+              }
+            }, () => { this.toastService.create('Reassign failed', 'danger'); });
+          }
+        }
+      ]
+    });
+    await alert.present();
+  }
+
   async presentBlockedAssignmentAlert(res: any) {
     const paName = res.BlockingPaName || 'another PA';
     const dateStr = res.BlockingAssignedDate || 'an earlier visit';

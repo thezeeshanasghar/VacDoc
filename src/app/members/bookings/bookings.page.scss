@@ -753,3 +753,43 @@
   font-weight: 600;
   margin-top: 2px;
 }
+
+// ── Booking → PA handoff fixes (2026-12-01) ─────────────────────────────────
+.twin-note {
+  font-size: 12px;
+  color: #6b5a2a;
+  background: #fbf5e4;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin: 4px 0 8px;
+}
+.parent-asked {
+  font-size: 12px;
+  color: #6b7b80;
+  margin: 4px 0 6px;
+}
+.blocked-box {
+  margin-top: 8px;
+  background: #fdecea;
+  border: 1px solid #f2b8b1;
+  color: #8f2a20;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.confirm-nopa-warn {
+  margin: 8px 0 0;
+  background: #fff4e5;
+  border: 1px solid #f2cf95;
+  color: #7b4f08;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.blocked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  ion-button { margin: 0; }
+}

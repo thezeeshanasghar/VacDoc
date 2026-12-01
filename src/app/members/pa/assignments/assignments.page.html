@@ -63,9 +63,20 @@
     <p class="cal-hint">Search and date filter look across Today and Others. Highlighted days have a vaccine given that is still awaiting cash handover confirmation.</p>
   </div>
 
+  <div class="new-later" *ngIf="dueFilter === 'today' && !filtersActive && newLaterVisits.length > 0">
+    <span class="new-later-title">New for you · visit later</span>
+    <div class="new-later-row" *ngFor="let a of newLaterVisits" (click)="setDueFilter('others')">
+      <div class="new-later-who">
+        <b>{{ a.Name }}</b>
+        <div class="new-later-sub">{{ newVisitDoses(a) }}{{ newVisitDoses(a) ? ' · ' : '' }}home visit</div>
+      </div>
+      <span class="new-later-chip">{{ newVisitWhen(a) }}</span>
+    </div>
+  </div>
+
   <div *ngIf="hasAnyRows && filteredAssignments.length === 0 && visibleDirectSales.length + visibleCompletedSales.length + visibleOrphans.length === 0" class="empty-state">
     <ion-icon name="calendar-clear-outline"></ion-icon>
-    <p>{{ filtersActive ? 'No assignments match' : (dueFilter === 'today' ? 'Nothing assigned today' : 'No other pending assignments') }}</p>
+    <p>{{ filtersActive ? 'No assignments match' : (dueFilter === 'today' ? (newLaterVisits.length > 0 ? 'Nothing due today' : 'Nothing assigned today') : 'No other pending assignments') }}</p>
   </div>
 
   <ion-list-header *ngIf="visibleDirectSales.length > 0">

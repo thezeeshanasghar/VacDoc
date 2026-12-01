@@ -137,7 +137,7 @@
     <div class="result-count" *ngIf="activeFilterChips.length > 0">{{bookings.length}} booking{{bookings.length === 1 ? '' : 's'}} match</div>
 
     <div *ngIf="bookings && bookings.length > 0">
-      <div *ngFor="let b of bookings" class="booking-row" [class.expanded]="expandedId === b.Id">
+      <div *ngFor="let b of bookings" class="booking-row" [class.expanded]="expandedId === b.Id" [id]="'booking-' + b.Id">
 
         <!-- Collapsed row -->
         <div class="row-main" (click)="toggleExpand(b)">
@@ -226,6 +226,7 @@
           <!-- PA Assignment — Home bookings only -->
           <div *ngIf="b.Type === 'HomeBooked' && b.Status !== 'Cancelled'" class="pa-assign-section">
             <div class="pa-assign-label">Assign PA for Home Visit</div>
+            <div class="twin-note" *ngIf="twinNote(b)">{{ twinNote(b) }}</div>
             <div *ngIf="paList && paList.length > 0">
               <div class="pa-assign-row">
                 <ion-select [(ngModel)]="selectedPAId" placeholder="Select PA" interface="action-sheet" class="pa-select">
@@ -236,6 +237,7 @@
               <div class="target-date-wrap">
                 <div class="pa-guidelines-label">Target Date <span class="pa-guidelines-optional">(optional)</span></div>
                 <app-date-input [(ngModel)]="paTargetDate"></app-date-input>
+                <div class="parent-asked" *ngIf="parentAskedFor">Parent asked for {{ parentAskedFor }}</div>
                 <app-schedule-visit [model]="assignVisit" [date]="paTargetDate" [forced]="true"></app-schedule-visit>
               </div>
 
@@ -287,12 +289,20 @@
                 <ion-icon slot="start" name="person-add-outline"></ion-icon>
                 Assign &amp; Confirm
               </ion-button>
+              <div *ngIf="blocked && blocked.bookingId === b.Id" class="blocked-box">
+                <div class="blocked-msg"><b>Already with {{ blocked.holderName }}</b>{{ blocked.when ? ' for ' + blocked.when : '' }}{{ blocked.assigned ? ' (assigned ' + blocked.assigned + ')' : '' }}. Use Reassign to move it.</div>
+                <div class="blocked-actions">
+                  <ion-button size="small" color="secondary" (click)="reassignBlocked(b)">Reassign to {{ blocked.newPaName }}</ion-button>
+                  <ion-button size="small" color="medium" fill="outline" (click)="blocked = null">Keep {{ blocked.holderName }}</ion-button>
+                </div>
+              </div>
             </div>
             <p *ngIf="!paList || paList.length === 0" class="pa-none-text">No PAs available.</p>
           </div>
 
           <div class="expanded-actions">
             <ion-button
+              *ngIf="b.Type !== 'HomeBooked'"
               size="small"
               color="success"
               class="action-btn"
@@ -301,6 +311,19 @@
             >
               <ion-icon slot="start" name="checkmark-circle-outline"></ion-icon>
               Confirm
+            </ion-button>
+            <!-- Home booking: confirming without a PA tells the parent it's confirmed while no PA
+                 gets the visit (booking 151). Kept, but secondary and behind a warning. -->
+            <ion-button
+              *ngIf="b.Type === 'HomeBooked'"
+              size="small"
+              color="medium"
+              fill="outline"
+              class="action-btn"
+              (click)="confirmNoPaId = (confirmNoPaId === b.Id ? 0 : b.Id)"
+              [disabled]="b.Status === 'Confirmed'"
+            >
+              Confirm without PA
             </ion-button>
             <ion-button
               size="small"
@@ -334,6 +357,13 @@
               <ion-icon slot="start" name="eye-off-outline"></ion-icon>
               Dismiss
             </ion-button>
+          </div>
+          <div class="confirm-nopa-warn" *ngIf="confirmNoPaId === b.Id && b.Type === 'HomeBooked'">
+            <span>Confirm without PA tells the parent it's confirmed but no PA gets the visit. Continue?</span>
+            <div class="blocked-actions">
+              <ion-button size="small" color="warning" (click)="confirmBooking(b)">Yes, confirm</ion-button>
+              <ion-button size="small" color="medium" fill="outline" (click)="confirmNoPaId = 0">No</ion-button>
+            </div>
           </div>
         </div>
 
