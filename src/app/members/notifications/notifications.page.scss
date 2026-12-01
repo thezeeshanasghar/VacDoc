@@ -62,3 +62,26 @@
   --color: #3d2c00;
   --border-color: #d9b73a;
 }
+
+.refusal-pill {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-top: 6px;
+  white-space: normal;
+
+  &.wait { background: #3d2c00; color: #f6d86b; }
+  &.ok   { background: #e3f4ea; color: #1d6b3c; }
+  &.no   { background: #fbe6e4; color: #a1291e; }
+}
+
+.refusal-go {
+  font-size: 13px;
+  font-weight: 600;
+  color: #3d2c00;
+  white-space: nowrap;
+
+  &.quiet { color: #6b7785; font-weight: 500; }
+}

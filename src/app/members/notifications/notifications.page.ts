@@ -79,6 +79,22 @@ export class NotificationsPage {
     return n.Id;
   }
 
+  // A refused-at-home row is "waiting" while its refusal is Pending. RefusalStatus comes from the
+  // API; when no refusal could be matched it is empty, and the row keeps the old waiting look.
+  isRefusalWaiting(n: any): boolean {
+    return n.Type === 'PaRefusal' && (!n.RefusalStatus || n.RefusalStatus === 'Pending');
+  }
+
+  // The pill carries the call to action, so the text drops "Tap to approve or reject."; once
+  // decided, "reports" reads "reported".
+  refusalMessage(n: any): string {
+    let msg = (n.Message || '').replace(' Tap to approve or reject.', '');
+    if (n.RefusalStatus === 'Approved' || n.RefusalStatus === 'Rejected') {
+      msg = msg.replace(' reports the family refused.', ' reported the family refused.');
+    }
+    return msg;
+  }
+
   tapNotification(n: any) {
     if (!n.IsRead) {
       this.notificationService.markRead(n.Id).subscribe(
@@ -90,7 +106,13 @@ export class NotificationsPage {
       );
     }
     if (n.Type === 'PaRefusal') {
-      this.router.navigate(['/members/doctor/pa-assignment-tracking']);
+      // Waiting: the decision is made on the Tracking page. Decided: nothing left to decide,
+      // so open the patient instead.
+      if (!this.isRefusalWaiting(n) && n.ChildId) {
+        this.router.navigate(['/members/child/vaccine', n.ChildId]);
+      } else {
+        this.router.navigate(['/members/doctor/pa-assignment-tracking']);
+      }
       return;
     }
     // A PA cancel is final (task released, no request to accept), so the doctor's next step is

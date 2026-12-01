@@ -31,13 +31,18 @@
   </ion-list>
 
   <ion-list *ngIf="notifications && notifications.length > 0">
-    <ion-item *ngFor="let n of visibleNotifications; trackBy: trackByNotificationId" [class.unread-item]="!n.IsRead" [class.refusal-item]="n.Type === 'PaRefusal'" (click)="tapNotification(n)" detail="false" button>
+    <ion-item *ngFor="let n of visibleNotifications; trackBy: trackByNotificationId" [class.unread-item]="!n.IsRead" [class.refusal-item]="isRefusalWaiting(n)" (click)="tapNotification(n)" detail="false" button>
       <ion-icon slot="start" [name]="n.IsRead ? 'notifications-outline' : 'notifications'" [color]="n.IsRead ? 'medium' : 'primary'"></ion-icon>
       <ion-label>
         <h2 [style.font-weight]="n.IsRead ? '400' : '700'">{{n.Title}}</h2>
-        <p>{{n.Message}}</p>
+        <p>{{ n.Type === 'PaRefusal' ? refusalMessage(n) : n.Message }}</p>
+        <span class="refusal-pill wait" *ngIf="isRefusalWaiting(n)">&#9679; Waiting for your decision</span>
+        <span class="refusal-pill ok" *ngIf="n.Type === 'PaRefusal' && n.RefusalStatus === 'Approved'">&#10003; Approved &middot; visit reversed<ng-container *ngIf="n.RefusalResolvedAt"> &middot; {{ n.RefusalResolvedAt | instant:'d MMM, h:mm a' }}</ng-container></span>
+        <span class="refusal-pill no" *ngIf="n.Type === 'PaRefusal' && n.RefusalStatus === 'Rejected'">&#10005; Rejected &middot; visit continues<ng-container *ngIf="n.RefusalResolvedAt"> &middot; {{ n.RefusalResolvedAt | instant:'d MMM, h:mm a' }}</ng-container></span>
         <p class="notif-date">{{ n.CreatedAt | instant:'dd MMM yyyy, h:mm a' }}</p>
       </ion-label>
+      <span class="refusal-go" slot="end" *ngIf="isRefusalWaiting(n)">Decide &rsaquo;</span>
+      <span class="refusal-go quiet" slot="end" *ngIf="n.Type === 'PaRefusal' && !isRefusalWaiting(n) && n.ChildId">Open patient &rsaquo;</span>
       <ion-badge *ngIf="!n.IsRead" color="primary" slot="end"></ion-badge>
     </ion-item>
   </ion-list>
