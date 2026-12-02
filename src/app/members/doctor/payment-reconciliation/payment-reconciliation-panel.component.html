@@ -273,35 +273,43 @@
 
         <!-- Bulk Action Bar -->
         <div class="bulk-action-bar">
-          <div class="bulk-left">
-            <label class="checkbox-wrap">
-              <input type="checkbox" [checked]="allChecked"
-                (change)="toggleAll($any($event.target).checked)"
-                [disabled]="filteredRows.length === 0">
-              <span class="checkbox-label">
-                {{ selectedCount > 0 ? selectedCount + ' selected' : '0 selected' }}
-              </span>
-            </label>
-            <button class="btn-bulk-confirm" [disabled]="selectedCount === 0" (click)="bulkConfirm()">
-              <ion-icon name="checkmark-outline"></ion-icon>
-              Mark Selected Payments Received
-            </button>
-            <label class="checkbox-wrap" *ngIf="recordSelectableRows.length > 0">
-              <input type="checkbox" [checked]="allRecordsChecked" (change)="toggleAllRecords($any($event.target).checked)">
-              <span class="checkbox-label">{{ selectedRecordRows.length }} record-only selected</span>
-            </label>
-            <button class="btn-approve-record" *ngIf="recordSelectableRows.length > 0"
-              [disabled]="selectedRecordRows.length === 0" (click)="bulkApproveRecords()">
-              Approve Selected Records
+          <div class="bulk-row1">
+            <div class="bulk-left">
+              <label class="sel-pill" [class.on]="salesSelectedCount > 0 && allSalesChecked" [class.is-disabled]="salesSelectable.length === 0">
+                <input type="checkbox" [checked]="allSalesChecked" [disabled]="salesSelectable.length === 0"
+                  (change)="toggleAllSales($any($event.target).checked)">
+                <span class="sel-t">Direct sales</span><span class="sel-n">{{ salesSelectedCount }}</span>
+              </label>
+              <label class="sel-pill sel-record" [class.on]="selectedRecordRows.length > 0 && allRecordsChecked" [class.is-disabled]="recordSelectableRows.length === 0">
+                <input type="checkbox" [checked]="allRecordsChecked" [disabled]="recordSelectableRows.length === 0"
+                  (change)="toggleAllRecords($any($event.target).checked)">
+                <span class="sel-t">Historical data</span><span class="sel-n">{{ selectedRecordRows.length }}</span>
+              </label>
+              <label class="sel-pill" [class.on]="othersSelectedCount > 0 && allOthersChecked" [class.is-disabled]="othersSelectable.length === 0">
+                <input type="checkbox" [checked]="allOthersChecked" [disabled]="othersSelectable.length === 0"
+                  (change)="toggleAllOthers($any($event.target).checked)">
+                <span class="sel-t">All others</span><span class="sel-n">{{ othersSelectedCount }}</span>
+              </label>
+              <span class="sel-sep"></span>
+              <button class="btn-bulk-confirm" [disabled]="selectedCount === 0" (click)="bulkConfirm()">
+                <ion-icon name="checkmark-outline"></ion-icon>
+                <ng-container *ngIf="selectedCount === 0">Mark Selected Payments Received</ng-container>
+                <ng-container *ngIf="selectedCount > 0">Mark {{ selectedCount }} Received · PKR {{ selectedTotal | number:'1.0-0' }}</ng-container>
+              </button>
+            </div>
+            <div class="bulk-right">
+              <button class="btn-refresh" (click)="load()">
+                <ion-icon name="refresh-outline"></ion-icon>
+                Refresh
+              </button>
+            </div>
+          </div>
+          <div class="bulk-row2" *ngIf="selectedRecordRows.length > 0 || selectedGrowthWarn > 0 || selectedNoFee > 0">
+            <button class="btn-approve-record" *ngIf="selectedRecordRows.length > 0" (click)="bulkApproveRecords()">
+              Approve {{ selectedRecordRows.length }} Selected Record{{ selectedRecordRows.length > 1 ? 's' : '' }}
             </button>
             <span class="growth-warn" *ngIf="selectedGrowthWarn > 0">{{ selectedGrowthWarn }} of the selected without growth. Confirm still allowed</span>
             <span class="nofee-warn" *ngIf="selectedNoFee > 0">{{ selectedNoFee }} of the selected without visit fee</span>
-          </div>
-          <div class="bulk-right">
-            <button class="btn-refresh" (click)="load()">
-              <ion-icon name="refresh-outline"></ion-icon>
-              Refresh
-            </button>
           </div>
         </div>
 
@@ -342,7 +350,7 @@
                   [class.row-awaiting]="row.RowType === 'AwaitingInvoice' && !row.HasUnbilledPayment"
                   [class.row-unbilled]="row.RowType === 'AwaitingInvoice' && row.HasUnbilledPayment"
                   [class.row-directsale]="row.RowType === 'DirectSale'">
-                <!-- Checkbox: only for normal invoice rows -->
+                <!-- Checkbox: invoice rows, record-only rows, and direct sales the PA has been paid for -->
                 <td class="col-check">
                   <input type="checkbox" class="row-checkbox"
                     *ngIf="isRecordSelectable(row)"
@@ -354,6 +362,10 @@
                     [disabled]="row.IsConfirmed || !!row.PendingAmendmentType || row.HasUngivePending"
                     (change)="toggleRow(row, $any($event.target).checked)"
                     class="row-checkbox">
+                  <input type="checkbox" class="row-checkbox"
+                    *ngIf="isSaleSelectable(row)"
+                    [checked]="isSaleSelected(row)"
+                    (change)="toggleSale(row, $any($event.target).checked)">
                 </td>
                 <td class="col-delete">
                   <button *ngIf="row.RowType === 'DirectSale'" class="btn-delete-assignment" (click)="confirmDeleteDirectSale(row)" title="Reverse sale">🗑️</button>

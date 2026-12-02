@@ -123,6 +123,9 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
   allRows: PaymentRow[] = [];
   filteredRows: PaymentRow[] = [];
   selectedIds: Set<number> = new Set();
+  // Direct-sale rows ticked for bulk confirm. Keyed by DirectSaleBillNo, NOT ScheduleId, so a sale can
+  // never collide with an invoice's schedule id.
+  selectedSaleBills: Set<string> = new Set();
   // Record-only (no money) rows picked for "Approve Selected". Keyed by AssignmentId, NOT ScheduleId:
   // an Awaiting Invoice row's ScheduleId is its assignment id and could collide with a real schedule id.
   selectedRecordIds: Set<number> = new Set();
@@ -326,6 +329,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
     if (!this.doctorId) { return; }
     this.loading = true;
     this.selectedIds = new Set();
+    this.selectedSaleBills = new Set();
 
     this.paService.getPaymentReconciliation(
       this.doctorId,
@@ -703,8 +707,12 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
       const kept = new Set<number>();
       this.selectedIds.forEach(id => { if (visible.has(id)) { kept.add(id); } });
       this.selectedIds = kept;
+      const keptSales = new Set<string>();
+      this.selectedSaleBills.forEach(b => { if (rows.some(r => r.DirectSaleBillNo === b)) { keptSales.add(b); } });
+      this.selectedSaleBills = keptSales;
     } else {
       this.selectedIds = new Set();
+      this.selectedSaleBills = new Set();
     }
     this.buildCards();
   }
@@ -771,7 +779,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
   }
 
   get selectedGrowthWarn(): number {
-    return this.growthWarnCount(this.filteredRows.filter(r => this.selectedIds.has(r.ScheduleId)));
+    return this.growthWarnCount(this.selectedInvoiceRows);
   }
 
   // Invoices issued with no visit fee (VISIT_FEE_BREAKDOWN_SPEC.md). Warning only, never blocks Confirm.
@@ -780,7 +788,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
   }
 
   get selectedNoFee(): number {
-    return this.noFeeCount(this.filteredRows.filter(r => this.selectedIds.has(r.ScheduleId)));
+    return this.noFeeCount(this.selectedInvoiceRows);
   }
 
   setCashView(v: 'pa' | 'all') {
@@ -902,30 +910,66 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
   }
 
   private isBulkSelectable(r: PaymentRow): boolean {
-    return !r.IsConfirmed && r.RowType === 'Invoice' && !r.PendingAmendmentType && !r.PatientDeleted;
+    // Same rule as the row checkbox's [disabled]: never tick a confirmed, amendment-pending or ungive-pending row.
+    return !r.IsConfirmed && r.RowType === 'Invoice' && !r.PendingAmendmentType && !r.PatientDeleted && !r.HasUngivePending;
   }
 
-  get allChecked(): boolean {
-    const pending = this.filteredRows.filter(r => this.isBulkSelectable(r));
-    return pending.length > 0 && pending.every(r => this.selectedIds.has(r.ScheduleId));
+  // Direct sale the doctor can confirm: the PA has recorded the payment (same rule as its Confirm button).
+  isSaleSelectable(r: PaymentRow): boolean {
+    return r.RowType === 'DirectSale' && !r.IsConfirmed && !!r.IsPaymentCollected && !!r.DirectSaleBillNo;
   }
 
-  toggleAll(checked: boolean) {
-    if (checked) {
-      this.filteredRows.filter(r => this.isBulkSelectable(r)).forEach(r => this.selectedIds.add(r.ScheduleId));
-    } else {
-      this.selectedIds = new Set();
-    }
+  isSaleSelected(row: PaymentRow): boolean {
+    return !!row.DirectSaleBillNo && this.selectedSaleBills.has(row.DirectSaleBillNo);
+  }
+
+  toggleSale(row: PaymentRow, checked: boolean) {
+    if (!row.DirectSaleBillNo) { return; }
+    if (checked) { this.selectedSaleBills.add(row.DirectSaleBillNo); } else { this.selectedSaleBills.delete(row.DirectSaleBillNo); }
+    this.selectedSaleBills = new Set(this.selectedSaleBills);
+  }
+
+  // Invoice rows only: ScheduleId is not unique across row types.
+  get selectedInvoiceRows(): PaymentRow[] {
+    return this.filteredRows.filter(r => r.RowType === 'Invoice' && this.selectedIds.has(r.ScheduleId));
+  }
+
+  get selectedSaleRows(): PaymentRow[] {
+    return this.filteredRows.filter(r => this.isSaleSelectable(r) && this.isSaleSelected(r));
+  }
+
+  // Three group boxes in the bulk bar. Each ticks only its own group of rows that can still be acted on.
+  get salesSelectable(): PaymentRow[] { return this.filteredRows.filter(r => this.isSaleSelectable(r)); }
+  get othersSelectable(): PaymentRow[] { return this.filteredRows.filter(r => this.isBulkSelectable(r)); }
+  get salesSelectedCount(): number { return this.selectedSaleRows.length; }
+  get othersSelectedCount(): number { return this.selectedInvoiceRows.length; }
+
+  get allSalesChecked(): boolean {
+    const rows = this.salesSelectable;
+    return rows.length > 0 && rows.every(r => this.isSaleSelected(r));
+  }
+
+  get allOthersChecked(): boolean {
+    const rows = this.othersSelectable;
+    return rows.length > 0 && rows.every(r => this.selectedIds.has(r.ScheduleId));
+  }
+
+  toggleAllSales(checked: boolean) {
+    this.salesSelectable.forEach(r => { if (checked) { this.selectedSaleBills.add(r.DirectSaleBillNo!); } else { this.selectedSaleBills.delete(r.DirectSaleBillNo!); } });
+    this.selectedSaleBills = new Set(this.selectedSaleBills);
+  }
+
+  toggleAllOthers(checked: boolean) {
+    this.othersSelectable.forEach(r => { if (checked) { this.selectedIds.add(r.ScheduleId); } else { this.selectedIds.delete(r.ScheduleId); } });
     this.selectedIds = new Set(this.selectedIds);
   }
 
   get selectedCount(): number {
-    return this.selectedIds.size;
+    return this.selectedInvoiceRows.length + this.selectedSaleRows.length;
   }
 
   get selectedTotal(): number {
-    return this.filteredRows
-      .filter(r => this.selectedIds.has(r.ScheduleId))
+    return this.selectedInvoiceRows.concat(this.selectedSaleRows)
       .reduce((s, r) => s + (r.Amount || 0), 0);
   }
 
@@ -1031,8 +1075,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
           text: 'Confirm All',
           cssClass: 'alert-btn-confirm',
           handler: () => {
-            const rows = this.filteredRows.filter(r => this.selectedIds.has(r.ScheduleId));
-            this.doConfirm(rows);
+            this.doConfirm(this.selectedInvoiceRows.concat(this.selectedSaleRows));
           }
         }
       ]
@@ -1055,11 +1098,16 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
           this.toastService.create(`${done} confirmed, ${failed} failed`, 'warning');
         }
         this.selectedIds = new Set();
+        this.selectedSaleBills = new Set();
         this.load();
         return;
       }
       const row = rows[index];
-      this.paService.confirmInvoice(row.InvoiceSubmissionId || row.ScheduleId, this.doctorId!, this.callerUserId, this.securityStamp).subscribe(
+      // Direct sales confirm by bill number, invoices by submission id (same calls the single-row buttons use).
+      const call = row.RowType === 'DirectSale'
+        ? this.stockService.confirmDirectSale(row.DirectSaleBillNo!, this.doctorId!, this.callerUserId, this.securityStamp)
+        : this.paService.confirmInvoice(row.InvoiceSubmissionId || row.ScheduleId, this.doctorId!, this.callerUserId, this.securityStamp);
+      call.subscribe(
         res => {
           if (res && res.IsSuccess) {
             done++;

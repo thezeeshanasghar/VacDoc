@@ -1,3 +1,7 @@
+// Record-only (past entry) colours. Declared first: SCSS variables must exist before use.
+$vac-record: #6A4FB3;
+$vac-record-tint: #EFEAFA;
+
 // ─── Page Shell ───────────────────────────────────────────────────────────────
 .recon-page {
   background: var(--vac-surface);
@@ -252,12 +256,66 @@
 // Bulk Action Bar
 .bulk-action-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   padding: 12px 16px;
   border-bottom: 1px solid var(--vac-hairline);
+  gap: 8px;
+}
+
+.bulk-row1 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bulk-row2 {
+  display: flex;
+  align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+// Three group select boxes (Direct sales / Historical data / All others), each with a live count.
+.sel-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--vac-border);
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+
+  input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--vac-blue);
+    cursor: pointer;
+  }
+
+  .sel-t { font-size: 13px; font-weight: 600; color: var(--vac-ink-2); }
+  .sel-n {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--vac-ink-3);
+    background: var(--vac-hairline);
+    border-radius: 10px;
+    padding: 1px 8px;
+  }
+
+  &.on { border-color: var(--vac-blue); background: rgba(47, 120, 166, 0.07); .sel-n { background: var(--vac-blue); color: #fff; } }
+  &.sel-record.on { border-color: $vac-record; background: $vac-record-tint; .sel-n { background: $vac-record; color: #fff; } }
+  &.is-disabled { opacity: 0.5; cursor: not-allowed; input[type="checkbox"] { cursor: not-allowed; } }
+}
+
+.sel-sep {
+  width: 1px;
+  height: 26px;
+  background: var(--vac-hairline);
+  margin: 0 4px;
 }
 
 .bulk-left {
@@ -1054,8 +1112,6 @@
 
 
 // ─── Record-only (no money) entries: Approve instead of Confirm ────────────────
-$vac-record: #6A4FB3;
-$vac-record-tint: #EFEAFA;
 .badge.badge-record {
   background: var(--vac-hairline);
   color: var(--vac-ink-3);
@@ -1087,7 +1143,6 @@ $vac-record-tint: #EFEAFA;
   font-size: 11px;
   color: var(--vac-ink-3);
 }
-
 /* Visit fee breakdown (VISIT_FEE_BREAKDOWN_SPEC.md) — amber-red, warning only */
 .amount-parts { font-size: 12px; color: var(--vac-ink-3); }
 .fee-zero { color: #C2410C; font-weight: 700; }
