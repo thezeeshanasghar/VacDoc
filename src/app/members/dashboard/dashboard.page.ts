@@ -41,6 +41,7 @@ export class DashboardPage implements OnInit {
   userName: string = '';
   isPa: boolean = false;
   isManager: boolean = false;
+  dashFx: boolean = false;                  // doctor only: tile motion + depth
 
   showPatients: boolean = true;
   showAlerts: boolean = true;
@@ -110,6 +111,8 @@ export class DashboardPage implements OnInit {
       console.error("Error while loading dashboard data:", error);
       this.toastService.create("Error loading dashboard data", "danger");
     } finally {
+      // set once the tile list is final, so all tiles animate in together
+      this.dashFx = !!this.user && this.user.UserType !== 'PA' && this.user.UserType !== 'MANAGER';
       loading.dismiss();
     }
 

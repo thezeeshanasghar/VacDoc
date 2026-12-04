@@ -163,3 +163,55 @@
   padding: 0 4px;
   line-height: 1;
 }
+
+// ── Doctor tile motion + depth (.dash-grid.fx) ───────────────────────────────
+// $fx-speed multiplies every duration and delay: 1 = 0.4s total, 5 = 2s.
+$fx-speed: 5;
+$fx-ease: cubic-bezier(.2, .7, .3, 1);
+
+@keyframes dash-rise  { from { opacity: 0; transform: translateY(14px); } }
+@keyframes dash-icon  { from { opacity: 0; transform: translate(-10px, 10px) scale(.6); } }
+@keyframes dash-title { from { opacity: 0; transform: translateY(12px); } }
+@keyframes dash-sub   { from { opacity: 0; transform: translateY(20px); } }
+@keyframes dash-arrow { from { opacity: 0; transform: translateX(-14px); } }
+
+.dash-grid.fx {
+  .dash-card {
+    background: linear-gradient(180deg, #fff 0%, #fbfcfb 100%);
+    border-color: #e6ecea;
+    box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(12, 54, 70, .10), 0 8px 18px -6px rgba(12, 54, 70, .18);
+    animation: dash-rise (180ms * $fx-speed) $fx-ease backwards;
+
+    &:active {
+      background: #f3f6f5;
+      transform: translateY(2px) scale(.96);
+      box-shadow: inset 0 2px 6px rgba(12, 54, 70, .16);
+    }
+  }
+
+  .fam-blue .dash-card-icon,
+  .fam-petrol .dash-card-icon,
+  .fam-teal .dash-card-icon  { background: var(--vac-blue-tint); }
+  .fam-green .dash-card-icon { background: var(--vac-green-tint); }
+
+  .dash-card-icon  { animation: dash-icon  (240ms * $fx-speed) $fx-ease backwards; }
+  .dash-card-label { animation: dash-title (260ms * $fx-speed) $fx-ease backwards; }
+  .dash-card-sub   { animation: dash-sub   (280ms * $fx-speed) $fx-ease backwards; }
+  .dash-card-arrow { animation: dash-arrow (280ms * $fx-speed) $fx-ease backwards; }
+
+  // Row-by-row stagger. nth-child, because *ngIf changes which tiles exist.
+  @for $row from 0 through 6 {
+    .dash-card:nth-child(#{$row * 2 + 1}),
+    .dash-card:nth-child(#{$row * 2 + 2}) {
+      &, .dash-card-icon, .dash-card-label, .dash-card-sub, .dash-card-arrow {
+        animation-delay: $row * 24ms * $fx-speed;
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-grid.fx {
+    .dash-card, .dash-card-icon, .dash-card-label, .dash-card-sub, .dash-card-arrow { animation: none; }
+  }
+}

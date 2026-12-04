@@ -20,7 +20,7 @@
       </div>
     </div>
 
-    <div class="dash-grid">
+    <div class="dash-grid" [class.fx]="dashFx">
 
       <!-- ── PA ONLY: Assignments (merged visits + payment handover, one list) ── -->
       <div *ngIf="isPa" routerLink="/members/pa/assignments" class="dash-card fam-blue">
