@@ -1,5 +1,5 @@
 import { Component, OnInit } from '@angular/core';
-import { LoadingController } from "@ionic/angular";
+import { LoadingController, AlertController } from "@ionic/angular";
 import { ToastService } from "src/app/shared/toast.service";
 import { environment } from "src/environments/environment";
 import { Storage } from "@ionic/storage";
@@ -10,6 +10,7 @@ import { PaService } from "src/app/services/pa.service";
 import { Downloader, DownloadRequest, NotificationVisibility } from '@ionic-native/downloader/ngx';
 import { AuthSession } from 'src/app/services/auth-session';
 import { today, dayOf, parseDay, dayFromPicker, nowInstant } from 'src/app/shared/time';
+import { sentToday, confirmIfSentToday, telNumber, openDialer } from '../alert-send';
 
 @Component({
   selector: 'app-birthday-alert',
@@ -26,6 +27,10 @@ export class BirthdayAlertPage implements OnInit {
   firstClinic: string = '';
   birthdayChild: any[] = [];
   usertype: any;
+  // Call button: doctors always; PAs need CallPatient.
+  canCall = true;
+  // Per-channel birthday stamps on the child: LastBirthdayAlertSentAt = WhatsApp.
+  private readonly STAMPS = ['LastBirthdayAlertSentAt', 'BirthdayEmailSentAt', 'BirthdaySmsSentAt', 'BirthdayCallAt'];
   allClinicIds: number[] = [];
 
   // Clinic filter: default 'all' = merged across every accessible clinic.
@@ -44,10 +49,17 @@ export class BirthdayAlertPage implements OnInit {
     private downloader: Downloader,
     public clinicService: ClinicService,
     private paService: PaService,
+    private alertCtrl: AlertController,
   ) { }
 
   async ngOnInit() {
     this.usertype = await this.storage.get(environment.USER);
+    if (this.usertype && this.usertype.UserType === 'PA') {
+      this.canCall = false;
+      this.paService.getPaPermissions(Number(this.usertype.PAId)).subscribe(perm => {
+        this.canCall = (perm && perm.CallPatient) || false;
+      });
+    }
     this.doctorId = await this.storage.get(environment.DOCTOR_Id);
 
     // Doctor display name/clinic list for the WhatsApp message body — doctor-only lookup.
@@ -216,6 +228,8 @@ export class BirthdayAlertPage implements OnInit {
         if (res.IsSuccess) {
           loading.dismiss();
           this.toastService.create("Birthday emails sent successfull", "success");
+          // The server stamped BirthdayEmailSentAt on every child it emailed; reload to show the ticks.
+          this.getAllClinicsBirthdays();
         } else {
           loading.dismiss();
           this.toastService.create(res.Message, "danger");
@@ -229,8 +243,10 @@ export class BirthdayAlertPage implements OnInit {
   }
 
   async sendemail(child: any) {
-    console.log(child);
-    console.log(child[0].Id);
+    const row = child[0];
+    const go = await confirmIfSentToday(this.alertCtrl, this.birthdayService.getBirthdayAlertStatus(row.Id),
+      row, this.STAMPS, 'BirthdayEmailSentAt', 'email', row.Name);
+    if (!go) return;
     const loading = await this.loadingController.create({
       message: "sending email"
     });
@@ -239,6 +255,7 @@ export class BirthdayAlertPage implements OnInit {
       res => {
         if (res.IsSuccess) {
           loading.dismiss();
+          row.BirthdayEmailSentAt = nowInstant();
           this.toastService.create("email sent successfully", "success");
         } else {
           loading.dismiss();
@@ -297,6 +314,25 @@ export class BirthdayAlertPage implements OnInit {
     return dayOf(child.LastBirthdayAlertSentAt) === today();
   }
 
+  // Template tick for any channel stamp.
+  isSentToday(stamp: any): boolean {
+    return sentToday(stamp);
+  }
+
+  // Call button: opens the dialer and stamps BirthdayCallAt (pressed, not connected).
+  async callParent(child: any) {
+    const user = child.User;
+    if (!user || !user.MobileNumber) return;
+    const go = await confirmIfSentToday(this.alertCtrl, this.birthdayService.getBirthdayAlertStatus(child.Id),
+      child, this.STAMPS, 'BirthdayCallAt', 'call', child.Name);
+    if (!go) return;
+    openDialer(telNumber(user.MobileNumber, user.CountryCode));
+    this.birthdayService.markBirthdayAlertSent(child.Id, 'call').subscribe(
+      () => { child.BirthdayCallAt = nowInstant(); },
+      (err) => console.error('Error marking call:', err)
+    );
+  }
+
   trackByChildId(_index: number, child: any): any {
     return child.Id;
   }
@@ -304,11 +340,14 @@ export class BirthdayAlertPage implements OnInit {
   // Same message body as openWhatsApp, delivered via the phone's own Messages app
   // instead of WhatsApp — user still taps Send there, so any reply lands in the
   // doctor's native Messages app where they can see it.
-  openSms(mobileNumber: string, childName: string, birthDate: string, child: any) {
+  async openSms(mobileNumber: string, childName: string, birthDate: string, child: any) {
     if (mobileNumber.trim() === '') {
       alert('Invalid mobile number. Please provide a valid number.');
       return;
     }
+    const go = await confirmIfSentToday(this.alertCtrl, this.birthdayService.getBirthdayAlertStatus(child.Id),
+      child, this.STAMPS, 'BirthdaySmsSentAt', 'sms', childName);
+    if (!go) return;
 
     const clinicName = child.ClinicName || this.clinic || 'Unknown Clinic';
     const message =
@@ -325,17 +364,20 @@ export class BirthdayAlertPage implements OnInit {
     window.open(smsUrl, '_system');
 
     // Fire-and-forget: persist "sent" so the tick survives reload/logout-login.
-    this.birthdayService.markBirthdayAlertSent(child.Id).subscribe(
-      () => { child.LastBirthdayAlertSentAt = nowInstant(); },
+    this.birthdayService.markBirthdayAlertSent(child.Id, 'sms').subscribe(
+      () => { child.BirthdaySmsSentAt = nowInstant(); },
       (err) => console.error('Error marking birthday alert sent:', err)
     );
   }
 
-  openWhatsApp(mobileNumber: string, childName: string, birthDate: string, child: any) {
+  async openWhatsApp(mobileNumber: string, childName: string, birthDate: string, child: any) {
     if (mobileNumber.trim() === '') {
       alert('Invalid mobile number. Please provide a valid number.');
       return;
     }
+    const go = await confirmIfSentToday(this.alertCtrl, this.birthdayService.getBirthdayAlertStatus(child.Id),
+      child, this.STAMPS, 'LastBirthdayAlertSentAt', 'whatsapp', childName);
+    if (!go) return;
 
     const clinicName = child.ClinicName || this.clinic || 'Unknown Clinic';
     const message = encodeURIComponent(
@@ -356,7 +398,7 @@ export class BirthdayAlertPage implements OnInit {
     window.open(whatsappUrl, '_system');
 
     // Fire-and-forget: persist "sent" so the tick survives reload/logout-login.
-    this.birthdayService.markBirthdayAlertSent(child.Id).subscribe(
+    this.birthdayService.markBirthdayAlertSent(child.Id, 'whatsapp').subscribe(
       () => { child.LastBirthdayAlertSentAt = nowInstant(); },
       (err) => console.error('Error marking birthday alert sent:', err)
     );

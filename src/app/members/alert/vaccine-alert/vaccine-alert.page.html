@@ -24,18 +24,27 @@
         <ion-item *ngFor="let child of Childs">
           <ion-label class="child-name" style="cursor: pointer;" [routerLink]="['/members/child/vaccine', child.Child.Id]">{{child.Child.Name}}</ion-label>
           <div slot="end" class="row-actions">
-            <span *ngIf="canSendEmail" class="ic-btn mail" (click)="sendemail([child])">
+            <span *ngIf="canSendEmail && child.Child.Email" class="ic-btn mail wa-icon-wrap" title="Email" (click)="sendemail([child])">
               <ion-icon color="primary" name="mail"></ion-icon>
+              <span class="wa-sent-badge" *ngIf="isSentToday(child.EmailSentAt)">
+                <ion-icon name="checkmark"></ion-icon>
+              </span>
             </span>
-            <span *ngIf="canWhatsApp" class="ic-btn wa wa-icon-wrap" (click)="openWhatsApp(child.Child.User.MobileNumber, child.Child.Name, child.Dose.Name, child)">
+            <span *ngIf="canWhatsApp && child.Child.User?.MobileNumber" class="ic-btn wa wa-icon-wrap" title="WhatsApp" (click)="openWhatsApp(child.Child.User.MobileNumber, child.Child.Name, child.Dose.Name, child)">
               <ion-icon color="success" name="logo-whatsapp"></ion-icon>
               <span class="wa-sent-badge" *ngIf="isAlertSentToday(child)">
                 <ion-icon name="checkmark"></ion-icon>
               </span>
             </span>
-            <span *ngIf="canSms" class="ic-btn sms wa-icon-wrap" (click)="openSms(child.Child.User.MobileNumber, child.Child.Name, child.Dose.Name, child)">
+            <span *ngIf="canSms && child.Child.User?.MobileNumber" class="ic-btn sms wa-icon-wrap" title="SMS" (click)="openSms(child.Child.User.MobileNumber, child.Child.Name, child.Dose.Name, child)">
               <ion-icon name="chatbox-ellipses"></ion-icon>
-              <span class="wa-sent-badge" *ngIf="isAlertSentToday(child)">
+              <span class="wa-sent-badge" *ngIf="isSentToday(child.SmsSentAt)">
+                <ion-icon name="checkmark"></ion-icon>
+              </span>
+            </span>
+            <span *ngIf="canCall && child.Child.User?.MobileNumber" class="ic-btn call wa-icon-wrap" title="Call" (click)="callParent(child)">
+              <ion-icon name="call"></ion-icon>
+              <span class="wa-sent-badge" *ngIf="isSentToday(child.CallAt)">
                 <ion-icon name="checkmark"></ion-icon>
               </span>
             </span>

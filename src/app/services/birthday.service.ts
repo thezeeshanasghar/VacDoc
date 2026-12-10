@@ -62,8 +62,17 @@ export class BirthdayService extends BaseService {
 
   // Persists "birthday alert sent" (Child.LastBirthdayAlertSentAt) so the tick badge
   // survives reload/logout-login. Fire-and-forget after the WhatsApp deep link opens.
-  markBirthdayAlertSent(childId: number): Observable<any> {
-    const url = `${this.API_ALERT}Birthday/${childId}/mark-alert-sent`;
+  getBirthdayAlertStatus(childId: number): Observable<any> {
+    const url = `${this.API_ALERT}Birthday/${childId}/alert-status`;
+    return this.http.get(url, this.httpOptions).pipe(
+      map(this.extractData),
+      catchError(this.handleError)
+    );
+  }
+
+  // channel: 'whatsapp' (default), 'sms' or 'call'.
+  markBirthdayAlertSent(childId: number, channel: string = 'whatsapp'): Observable<any> {
+    const url = `${this.API_ALERT}Birthday/${childId}/mark-alert-sent?channel=${channel}`;
     return this.http.post(url, {}).pipe(
       map(this.extractData),
       catchError(this.handleError)

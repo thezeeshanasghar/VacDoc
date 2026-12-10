@@ -1,5 +1,5 @@
 import { Component, OnInit } from "@angular/core";
-import { LoadingController } from "@ionic/angular";
+import { LoadingController, AlertController } from "@ionic/angular";
 import { AlertService } from "src/app/services/alert.service";
 import { ToastService } from "src/app/shared/toast.service";
 import { Storage } from "@ionic/storage";
@@ -16,6 +16,7 @@ import { ClinicService } from "src/app/services/clinic.service";
 import { PaService } from "src/app/services/pa.service";
 import { AuthSession } from 'src/app/services/auth-session';
 import { today, dayOf, parseDay, dayFromPicker, nowInstant } from 'src/app/shared/time';
+import { sentToday, confirmIfSentToday, telNumber, openDialer } from '../alert-send';
 
 @Component({
   selector: "app-vaccine-alert",
@@ -43,6 +44,9 @@ export class VaccineAlertPage implements OnInit {
   canDownloadCsv = true;
   canWhatsApp = true;
   canSms = true;
+  canCall = true;
+  // Per-channel stamps on a vaccine alert row (a Schedule): AlertSentAt = WhatsApp.
+  private readonly STAMPS = ['AlertSentAt', 'EmailSentAt', 'SmsSentAt', 'CallAt'];
 
   // Clinic filter: default 'all' = today's existing merged-across-clinics behaviour.
   allChilds: any[] = [];
@@ -58,6 +62,7 @@ export class VaccineAlertPage implements OnInit {
     private storage: Storage,
     private androidPermissions: AndroidPermissions,
     private callNumber: CallNumber,
+    private alertCtrl: AlertController,
     private titlecasePipe: TitleCasePipe,
     private sms: SMS,
     private downloader: Downloader,
@@ -78,6 +83,7 @@ export class VaccineAlertPage implements OnInit {
         this.canDownloadCsv = (perm && perm.DownloadAlertCsv) || false;
         this.canWhatsApp    = (perm && perm.OpenWhatsApp)     || false;
         this.canSms         = (perm && perm.OpenSms)          || false;
+        this.canCall        = (perm && perm.CallPatient)      || false;
       });
     }
     await this.storage.get(environment.CLINIC_Id).then(clinicId => {
@@ -346,6 +352,8 @@ export class VaccineAlertPage implements OnInit {
           const successCount = responses.filter(res => res.IsSuccess).length;
           if (successCount > 0) {
             this.toastService.create(`Emails sent successfully to ${successCount} clinic(s)`, "success");
+            // The server stamped EmailSentAt on every row it emailed; reload to show the ticks.
+            this.getAllClinicsAlerts(this.numOfDays, this.formattedDate);
           } else {
             this.toastService.create("Failed to send emails", "danger");
           }
@@ -362,8 +370,10 @@ export class VaccineAlertPage implements OnInit {
   }
 
   async sendemail(child: any) {
-    console.log(child);
-    console.log(child[0].ChildId);
+    const row = child[0];
+    const go = await confirmIfSentToday(this.alertCtrl, this.vaccineService.getAlertStatus(row.Id),
+      row, this.STAMPS, 'EmailSentAt', 'email', row.Child ? row.Child.Name : '');
+    if (!go) return;
     const loading = await this.loadingController.create({
       message: "sending email"
     });
@@ -372,6 +382,7 @@ export class VaccineAlertPage implements OnInit {
       res => {
         if (res.IsSuccess) {
           loading.dismiss();
+          row.EmailSentAt = nowInstant();
           this.toastService.create("email sent successfully", "success");
         } else {
           loading.dismiss();
@@ -561,7 +572,10 @@ export class VaccineAlertPage implements OnInit {
     loading.dismiss();
   }
 
- openWhatsApp(mobileNumber: string, childName: string, doseName: string, child: any) {
+ async openWhatsApp(mobileNumber: string, childName: string, doseName: string, child: any) {
+  const go = await confirmIfSentToday(this.alertCtrl, this.vaccineService.getAlertStatus(child.Id),
+    child, this.STAMPS, 'AlertSentAt', 'whatsapp', child.Child.Name);
+  if (!go) return;
   const isPA = this.usertype && this.usertype.UserType === 'PA';
   const paId = isPA ? Number(this.usertype.PAId) : undefined;
   const doctorId = isPA ? undefined : Number(this.doctorId);
@@ -600,7 +614,7 @@ export class VaccineAlertPage implements OnInit {
 
         // Fire-and-forget: persist "sent" so the tick survives reload/logout-login.
         // Only called here, inside the success branch, so a failed fetch never marks sent.
-        this.vaccineService.markAlertSent(child.Id).subscribe(
+        this.vaccineService.markAlertSent(child.Id, 'whatsapp').subscribe(
           () => { child.AlertSentAt = nowInstant(); },
           (err) => console.error('Error marking alert sent:', err)
         );
@@ -619,7 +633,10 @@ export class VaccineAlertPage implements OnInit {
   // (those stay in the fuller WhatsApp message via openWhatsApp) — SMS is now a one-segment
   // nudge, not a duplicate of the WhatsApp text. User still taps Send in their Messages app,
   // so any reply (e.g. "how much does this cost?") lands where the doctor can see it.
-  openSms(mobileNumber: string, childName: string, doseName: string, child: any) {
+  async openSms(mobileNumber: string, childName: string, doseName: string, child: any) {
+    const go = await confirmIfSentToday(this.alertCtrl, this.vaccineService.getAlertStatus(child.Id),
+      child, this.STAMPS, 'SmsSentAt', 'sms', child.Child.Name);
+    if (!go) return;
     const isPA = this.usertype && this.usertype.UserType === 'PA';
     const paId = isPA ? Number(this.usertype.PAId) : undefined;
     const doctorId = isPA ? undefined : Number(this.doctorId);
@@ -643,8 +660,8 @@ export class VaccineAlertPage implements OnInit {
           window.open(smsUrl, '_system');
 
           // Fire-and-forget: persist "sent" so the tick survives reload/logout-login.
-          this.vaccineService.markAlertSent(child.Id).subscribe(
-            () => { child.AlertSentAt = nowInstant(); },
+          this.vaccineService.markAlertSent(child.Id, 'sms').subscribe(
+            () => { child.SmsSentAt = nowInstant(); },
             (err) => console.error('Error marking alert sent:', err)
           );
         } else {
@@ -678,5 +695,24 @@ export class VaccineAlertPage implements OnInit {
   isAlertSentToday(child: any): boolean {
     if (!child.AlertSentAt) return false;
     return dayOf(child.AlertSentAt) === today();
+  }
+
+  // Template tick for any channel stamp (EmailSentAt, SmsSentAt, CallAt).
+  isSentToday(stamp: any): boolean {
+    return sentToday(stamp);
+  }
+
+  // Call button: opens the dialer and stamps CallAt (pressed, not connected).
+  async callParent(child: any) {
+    const user = child.Child && child.Child.User;
+    if (!user || !user.MobileNumber) return;
+    const go = await confirmIfSentToday(this.alertCtrl, this.vaccineService.getAlertStatus(child.Id),
+      child, this.STAMPS, 'CallAt', 'call', child.Child.Name);
+    if (!go) return;
+    openDialer(telNumber(user.MobileNumber, user.CountryCode));
+    this.vaccineService.markAlertSent(child.Id, 'call').subscribe(
+      () => { child.CallAt = nowInstant(); },
+      (err) => console.error('Error marking call:', err)
+    );
   }
 }

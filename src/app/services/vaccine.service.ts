@@ -148,8 +148,17 @@ export class VaccineService extends BaseService {
   // Persists "alert sent" status (Schedule.AlertSentAt) so the WhatsApp tick on the alert
   // pages survives reload/logout-login. Fire-and-forget from openWhatsApp() after the deep
   // link opens successfully.
-  markAlertSent(scheduleId: number): Observable<any> {
-    const url = `${this.API_VACCINE}schedule/${scheduleId}/mark-alert-sent`;
+  // channel: 'whatsapp' (default), 'sms' or 'call'. Email is stamped by the email endpoints.
+  getAlertStatus(scheduleId: number): Observable<any> {
+    const url = `${this.API_VACCINE}schedule/${scheduleId}/alert-status`;
+    return this.http.get(url, this.httpOptions).pipe(
+      map(this.extractData),
+      catchError(this.handleError)
+    );
+  }
+
+  markAlertSent(scheduleId: number, channel: string = 'whatsapp'): Observable<any> {
+    const url = `${this.API_VACCINE}schedule/${scheduleId}/mark-alert-sent?channel=${channel}`;
     return this.http.post(url, {}).pipe(
       map(this.extractData),
       catchError(this.handleError)

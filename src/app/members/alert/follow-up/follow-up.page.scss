@@ -242,7 +242,7 @@ ion-item {
 .row-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   flex: 0 0 auto;
 }
 
@@ -260,18 +260,27 @@ ion-item {
     font-size: 22px;
   }
 
-  &.mail { background: #E3F2FD; }
-  &.wa { background: #E8F8EE; }
+  // Each channel its own tint + ring so the four read as separate buttons.
+  border: 1.5px solid transparent;
+  &.mail { background: #E3F2FD; border-color: #BBD6F5; }
+  &.wa { background: #E8F8EE; border-color: #BDE6CB; }
   &.sms {
     background: #FFF3E0;
+    border-color: #F5D3A8;
     ion-icon { color: #F57C00; }
+  }
+  &.call {
+    background: #E2EFF2;
+    border-color: #B9D6DD;
+    ion-icon { color: #0F5C6E; }
   }
 }
 
 @media (max-width: 400px) {
+  .row-actions { gap: 12px; }
   .ic-btn {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
 
     ion-icon { font-size: 20px; }
   }

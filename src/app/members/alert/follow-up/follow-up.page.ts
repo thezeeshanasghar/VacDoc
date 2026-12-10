@@ -1,5 +1,5 @@
 import { Component, OnInit } from "@angular/core";
-import { LoadingController } from "@ionic/angular";
+import { LoadingController, AlertController } from "@ionic/angular";
 import { ToastService } from "src/app/shared/toast.service";
 import { environment } from "src/environments/environment";
 import { Storage } from "@ionic/storage";
@@ -11,6 +11,7 @@ import { PaService } from "src/app/services/pa.service";
 import { Downloader, DownloadRequest, NotificationVisibility } from '@ionic-native/downloader/ngx';
 import { AuthSession } from 'src/app/services/auth-session';
 import { today, dayOf, parseDay, dayFromPicker, nowInstant } from 'src/app/shared/time';
+import { sentToday, confirmIfSentToday, telNumber, openDialer } from '../alert-send';
 @Component({
   selector: "app-follow-up",
   templateUrl: "./follow-up.page.html",
@@ -34,6 +35,10 @@ export class FollowUpPage implements OnInit {
   selectedClinicId: number | 'all' = 'all';
   clinicPickerOpen = false;
   clinicPickerSearch = '';
+  // Call button: doctors always; PAs need CallPatient.
+  canCall = true;
+  // Per-channel stamps on a follow-up row: AlertSentAt = WhatsApp.
+  private readonly STAMPS = ['AlertSentAt', 'EmailSentAt', 'SmsSentAt', 'CallAt'];
 
   private readonly API_VACCINE = `${environment.BASE_URL}`;
   constructor(
@@ -45,6 +50,7 @@ export class FollowUpPage implements OnInit {
     private downloader: Downloader,
     public clinicService: ClinicService,
     private paService: PaService,
+    private alertCtrl: AlertController,
   ) { }
 
   async ngOnInit() {
@@ -52,6 +58,12 @@ export class FollowUpPage implements OnInit {
       this.clinicId = clinicId;
     });
     this.usertype = await this.storage.get(environment.USER);
+    if (this.usertype && this.usertype.UserType === 'PA') {
+      this.canCall = false;
+      this.paService.getPaPermissions(Number(this.usertype.PAId)).subscribe(perm => {
+        this.canCall = (perm && perm.CallPatient) || false;
+      });
+    }
     this.doctorId = await this.storage.get(environment.DOCTOR_Id);
     this.formattedDate = this.formatDateToString(this.selectedDate);
     await this.loadClinics();
@@ -172,6 +184,8 @@ export class FollowUpPage implements OnInit {
         if (res.IsSuccess) {
           loading.dismiss();
           this.toastService.create("Follow up emails sent successfull", "success");
+          // The server stamped EmailSentAt on every follow-up it emailed; reload to show the ticks.
+          this.getAllClinicsFollowups();
         } else {
           loading.dismiss();
           this.toastService.create(res.Message, "danger");
@@ -238,8 +252,10 @@ export class FollowUpPage implements OnInit {
   }
 
   async sendemail(child: any) {
-    console.log(child);
-    console.log(child[0].ChildId);
+    const row = child[0];
+    const go = await confirmIfSentToday(this.alertCtrl, this.followupService.getFollowupAlertStatus(row.Id),
+      row, this.STAMPS, 'EmailSentAt', 'email', row.Child ? row.Child.Name : '');
+    if (!go) return;
     const loading = await this.loadingController.create({
       message: "sending email"
     });
@@ -248,6 +264,7 @@ export class FollowUpPage implements OnInit {
       res => {
         if (res.IsSuccess) {
           loading.dismiss();
+          row.EmailSentAt = nowInstant();
           this.toastService.create("email sent successfully", "success");
         } else {
           loading.dismiss();
@@ -269,11 +286,14 @@ export class FollowUpPage implements OnInit {
   // Same message body as openWhatsApp, delivered via the phone's own Messages app
   // instead of WhatsApp — user still taps Send there, so any reply lands in the
   // doctor's native Messages app where they can see it.
-  openSms(mobileNumber: string, childName: string, nextVisitDate: string, child: any) {
+  async openSms(mobileNumber: string, childName: string, nextVisitDate: string, child: any) {
     if (mobileNumber.trim() === '') {
       alert('Invalid mobile number. Please provide a valid number.');
       return;
     }
+    const go = await confirmIfSentToday(this.alertCtrl, this.followupService.getFollowupAlertStatus(child.Id),
+      child, this.STAMPS, 'SmsSentAt', 'sms', childName);
+    if (!go) return;
     const countryCode = child.Child.User.CountryCode ? child.Child.User.CountryCode : '+92';
     const cleanedMobile = mobileNumber.replace(/^0+/, '');
     const formattedPatientNumber = countryCode + cleanedMobile;
@@ -290,19 +310,22 @@ export class FollowUpPage implements OnInit {
     window.open(smsUrl, '_system');
 
     // Fire-and-forget: persist "sent" so the tick survives reload/logout-login.
-    this.followupService.markFollowupAlertSent(child.Id).subscribe(
-      () => { child.AlertSentAt = nowInstant(); },
+    this.followupService.markFollowupAlertSent(child.Id, 'sms').subscribe(
+      () => { child.SmsSentAt = nowInstant(); },
       (err) => console.error('Error marking follow-up alert sent:', err)
     );
   }
 
-  openWhatsApp(mobileNumber: string, childName: string, nextVisitDate: string, child: any) {
+  async openWhatsApp(mobileNumber: string, childName: string, nextVisitDate: string, child: any) {
   console.log('Child Name:', childName);
   console.log('Next Visit Date:', nextVisitDate);
   if (mobileNumber.trim() === '') {
     alert('Invalid mobile number. Please provide a valid number.');
     return;
   }
+  const go = await confirmIfSentToday(this.alertCtrl, this.followupService.getFollowupAlertStatus(child.Id),
+    child, this.STAMPS, 'AlertSentAt', 'whatsapp', childName);
+  if (!go) return;
   // Get dynamic country code, fallback to '+92' if not present
   const countryCode = child.Child.User.CountryCode ? child.Child.User.CountryCode : '+92';
   // Remove any leading zero from the mobile number
@@ -327,7 +350,7 @@ export class FollowUpPage implements OnInit {
   window.open(whatsappUrl, '_system');
 
   // Fire-and-forget: persist "sent" so the tick survives reload/logout-login.
-  this.followupService.markFollowupAlertSent(child.Id).subscribe(
+  this.followupService.markFollowupAlertSent(child.Id, 'whatsapp').subscribe(
     () => { child.AlertSentAt = nowInstant(); },
     (err) => console.error('Error marking follow-up alert sent:', err)
   );
@@ -338,5 +361,24 @@ export class FollowUpPage implements OnInit {
   isAlertSentToday(child: any): boolean {
     if (!child.AlertSentAt) return false;
     return dayOf(child.AlertSentAt) === today();
+  }
+
+  // Template tick for any channel stamp (EmailSentAt, SmsSentAt, CallAt).
+  isSentToday(stamp: any): boolean {
+    return sentToday(stamp);
+  }
+
+  // Call button: opens the dialer and stamps CallAt (pressed, not connected).
+  async callParent(child: any) {
+    const user = child.Child && child.Child.User;
+    if (!user || !user.MobileNumber) return;
+    const go = await confirmIfSentToday(this.alertCtrl, this.followupService.getFollowupAlertStatus(child.Id),
+      child, this.STAMPS, 'CallAt', 'call', child.Child.Name);
+    if (!go) return;
+    openDialer(telNumber(user.MobileNumber, user.CountryCode));
+    this.followupService.markFollowupAlertSent(child.Id, 'call').subscribe(
+      () => { child.CallAt = nowInstant(); },
+      (err) => console.error('Error marking call:', err)
+    );
   }
 }

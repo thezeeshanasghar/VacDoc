@@ -102,10 +102,19 @@ export class FollowupService extends BaseService {
       .delete(url, this.httpOptions)
       .pipe(catchError(this.handleError));
   }  
+  getFollowupAlertStatus(followUpId: number): Observable<any> {
+    const url = `${this.API_ALERT}FollowUp/${followUpId}/alert-status`;
+    return this.http.get(url, this.httpOptions).pipe(
+      map(this.extractData),
+      catchError(this.handleError)
+    );
+  }
+
   // Persists "alert sent" (FollowUp.AlertSentAt) so the tick badge survives
   // reload/logout-login. Fire-and-forget after the WhatsApp deep link opens.
-  markFollowupAlertSent(followUpId: number): Observable<any> {
-    const url = `${this.API_ALERT}FollowUp/${followUpId}/mark-alert-sent`;
+  // channel: 'whatsapp' (default), 'sms' or 'call'.
+  markFollowupAlertSent(followUpId: number, channel: string = 'whatsapp'): Observable<any> {
+    const url = `${this.API_ALERT}FollowUp/${followUpId}/mark-alert-sent?channel=${channel}`;
     return this.http.post(url, {}).pipe(
       map(this.extractData),
       catchError(this.handleError)
