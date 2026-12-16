@@ -6,6 +6,7 @@ import { Storage } from "@ionic/storage";
 import { FollowupService } from "src/app/services/followup.service";
 import { AndroidPermissions } from "@ionic-native/android-permissions/ngx";
 import { Platform } from '@ionic/angular';
+import { DoctorService } from 'src/app/services/doctor.service';
 import { ClinicService } from "src/app/services/clinic.service";
 import { PaService } from "src/app/services/pa.service";
 import { Downloader, DownloadRequest, NotificationVisibility } from '@ionic-native/downloader/ngx';
@@ -35,6 +36,8 @@ export class FollowUpPage implements OnInit {
   selectedClinicId: number | 'all' = 'all';
   clinicPickerOpen = false;
   clinicPickerSearch = '';
+  // Doctor's name for the message sign-off.
+  displayName = '';
   // Call button: doctors always; PAs need CallPatient.
   canCall = true;
   // Per-channel stamps on a follow-up row: AlertSentAt = WhatsApp.
@@ -51,6 +54,7 @@ export class FollowUpPage implements OnInit {
     public clinicService: ClinicService,
     private paService: PaService,
     private alertCtrl: AlertController,
+    private doctorService: DoctorService,
   ) { }
 
   async ngOnInit() {
@@ -65,6 +69,9 @@ export class FollowUpPage implements OnInit {
       });
     }
     this.doctorId = await this.storage.get(environment.DOCTOR_Id);
+    this.doctorService.getDoctorProfile(Number(this.doctorId)).subscribe(res => {
+      if (res.IsSuccess && res.ResponseData) this.displayName = res.ResponseData.DisplayName || '';
+    });
     this.formattedDate = this.formatDateToString(this.selectedDate);
     await this.loadClinics();
   }
@@ -283,6 +290,12 @@ export class FollowUpPage implements OnInit {
     this.getAllClinicsFollowups();
   }
 
+  // Magic link: signs the parent in and opens the child's follow-up page. Plain login link if the API sent no token.
+  private recordLink(child: any): string {
+    const site = 'https://client.vaccinationcentre.com';
+    return child.LinkToken ? `${site}/child/followup/${child.ChildId}?t=${encodeURIComponent(child.LinkToken)}` : site;
+  }
+
   // Same message body as openWhatsApp, delivered via the phone's own Messages app
   // instead of WhatsApp — user still taps Send there, so any reply lands in the
   // doctor's native Messages app where they can see it.
@@ -302,8 +315,8 @@ export class FollowUpPage implements OnInit {
     const message =
       `Reminder: Follow-up visit for ${childName} is scheduled on ${nextVisitDate}.\n` +
       `Please confirm your appointment.\n` +
-      `Login at https://client.vaccinationcentre.com\nUsername: ${formattedPatientNumber}\nPassword: ${password}\n` +
-      `Thanks, Baby Medics`;
+      `View your child's record: ${this.recordLink(child)}\nID: ${mobileNumber}\nPassword: ${password}\n` +
+      `Thanks${this.displayName ? ', ' + this.displayName : ''}`;
 
     const separator = this.platform.is('ios') ? '&' : '?';
     const smsUrl = `sms:${formattedPatientNumber}${separator}body=${encodeURIComponent(message)}`;
@@ -337,8 +350,8 @@ export class FollowUpPage implements OnInit {
   const message = encodeURIComponent(
     `Reminder: Follow-up visit for ${childName} is scheduled on ${nextVisitDate}.\n` +
     `Please confirm your appointment.\n` +
-    `Login at https://client.vaccinationcentre.com\nUsername: ${formattedPatientNumber}\nPassword: ${password}\n` +
-    `Thanks, Baby Medics`
+    `View your child's record: ${this.recordLink(child)}\nID: ${mobileNumber}\nPassword: ${password}\n` +
+    `Thanks${this.displayName ? ', ' + this.displayName : ''}`
   );
 
   let whatsappUrl: string;

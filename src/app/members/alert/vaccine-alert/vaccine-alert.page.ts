@@ -601,7 +601,7 @@ export class VaccineAlertPage implements OnInit {
         const message = encodeURIComponent(
           `Reminder: Vaccination ${doseNames} for ${childName} is due. Please confirm your appointment.\n` +
           `Clinic: ${clinicName}\nPhone: ${clinicPhoneNumber}\n` +
-          `View your child's vaccination record: ${recordLink}\nMobile: ${mobileNumber || ''}\nPassword: ${password}\n` +
+          `View your child's vaccination record: ${recordLink}\nID: ${mobileNumber || ''}\nPassword: ${password}\n` +
           `Thanks, ${this.displayName}`
         );
         let whatsappUrl: string;
@@ -629,9 +629,8 @@ export class VaccineAlertPage implements OnInit {
   );
 }
 
-  // Shortened SMS: dose + child + record link only, no clinic/phone/credentials/sign-off
-  // (those stay in the fuller WhatsApp message via openWhatsApp) — SMS is now a one-segment
-  // nudge, not a duplicate of the WhatsApp text. User still taps Send in their Messages app,
+  // Shortened SMS: dose + child + record link + the parent's ID and password (owner, 2026-12-16).
+  // Clinic, phone and sign-off stay in the fuller WhatsApp message (openWhatsApp). User still taps Send in their Messages app,
   // so any reply (e.g. "how much does this cost?") lands where the doctor can see it.
   async openSms(mobileNumber: string, childName: string, doseName: string, child: any) {
     const go = await confirmIfSentToday(this.alertCtrl, this.vaccineService.getAlertStatus(child.Id),
@@ -651,7 +650,8 @@ export class VaccineAlertPage implements OnInit {
           const recordLink = 'https://client.vaccinationcentre.com/child/vaccine/' + childId +
             (linkToken ? '?t=' + encodeURIComponent(linkToken) : '');
 
-          const message = `Vaccination ${doseNames} for ${childNm} is due. ${recordLink}`;
+          const password = child.Child.User.Password ? child.Child.User.Password : '******';
+          const message = `Vaccination ${doseNames} for ${childNm} is due. ${recordLink}\nID: ${mobileNumber}\nPassword: ${password}`;
 
           const mobile = mobileNumber.replace(/^0+/, '');
           // iOS wants '&body=' before the number's query string, Android/others use '?body='.
