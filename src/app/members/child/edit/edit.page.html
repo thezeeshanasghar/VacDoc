@@ -12,12 +12,12 @@
   <form [formGroup]="fg">
     <ion-item>
       <ion-label color="primary" position="floating">Name</ion-label>
-      <ion-input type="text" formControlName="Name" required></ion-input>
+      <ion-input type="text" formControlName="Name" required class="ion-text-uppercase"></ion-input>
     </ion-item>
 
     <ion-item>
       <ion-label color="primary" position="floating">Father's Name</ion-label>
-      <ion-input type="text" formControlName="FatherName" required></ion-input>
+      <ion-input type="text" formControlName="FatherName" required class="ion-text-uppercase"></ion-input>
     </ion-item>
 
     <ion-item>
@@ -44,7 +44,7 @@
 
     <ion-item>
       <ion-label color="primary" position="floating">CNIC/Passport No.</ion-label>
-      <ion-input type="text" formControlName="CNIC"></ion-input>
+      <ion-input type="text" formControlName="CNIC" class="ion-text-uppercase"></ion-input>
     </ion-item>
 
     <ion-radio-group *ngIf ="child" formControlName="Gender" value="{{child.Gender}}">
@@ -104,7 +104,7 @@
         <ion-label color="primary" position="floating">
           Nationality
         </ion-label>
-        <ion-input type="text" formControlName="Nationality" required class="ion-text-capitalize"></ion-input>
+        <ion-input type="text" formControlName="Nationality" required class="ion-text-uppercase"></ion-input>
       </ion-item>
     </div>
 

@@ -509,6 +509,10 @@ console.log(this.isCnicRequired);
     // on the backend (ChildController.Put). Only sent true after the doctor
     // confirms the merge warning.
     const payload = { ...this.fg.value, IsSkip: confirmMerge, MoveSiblingIds: moveSiblingIds };
+    // Same rule as the add page (add.page.ts): names, nationality and CNIC are saved in capitals.
+    ['Name', 'FatherName', 'Nationality', 'CNIC'].forEach(k => {
+      if (typeof payload[k] === 'string') payload[k] = payload[k].trim().toUpperCase();
+    });
     await this.childService.editChild(payload)
       .subscribe(res => {
         loading.dismiss();
