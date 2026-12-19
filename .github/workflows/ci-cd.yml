@@ -51,8 +51,8 @@ jobs:
             .github/**
       - name: Wait before retry
         if: steps.deploy.outcome == 'failure'
-        run: sleep 45
-      - name: Retry deploy (clean slate)
+        run: sleep 90
+      - name: Retry deploy
         if: steps.deploy.outcome == 'failure'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -64,7 +64,7 @@ jobs:
           server-dir: /
           local-dir: ./www/
           timeout: 300000
-          dangerous-clean-slate: true
+          dangerous-clean-slate: false
           exclude: |
             **/.git*
             **/.git*/**
