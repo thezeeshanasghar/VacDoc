@@ -1,6 +1,7 @@
 import { NgModule } from '@angular/core';
 import { Routes, RouterModule } from '@angular/router';
 import { MembersPage } from './members.page';
+import { FeatureGuard } from '../guards/feature.guard';
 
 const routes: Routes = [
   {
@@ -34,6 +35,8 @@ const routes: Routes = [
       },
       {
         path: 'referrals',
+        canActivate: [FeatureGuard],
+        data: { feature: 'agent' },
         loadChildren: () => import('./referrals/referrals.module').then(m => m.ReferralsPageModule)
       },
       {

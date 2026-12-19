@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { Storage } from '@ionic/storage';
 import { environment } from 'src/environments/environment';
 import { DoctorService } from 'src/app/services/doctor.service';
+import { FeatureAccessService } from 'src/app/services/feature-access.service';
 
 @Component({
   selector: 'app-doctor',
@@ -26,9 +27,9 @@ export class DoctorPage implements OnInit {
     }
     this.doctorService.getDoctorProfile(doctorId).subscribe(res => {
       if (res.IsSuccess) {
-        this.allowOwnEmail = res.ResponseData.AllowOwnEmail === true;
-        this.allowOwnWebsite = res.ResponseData.AllowOwnWebsite === true;
-        this.allowAssistant = res.ResponseData.AllowAssistant === true;
+        this.allowOwnEmail = FeatureAccessService.doctorAllows(res.ResponseData, 'ownEmail');
+        this.allowOwnWebsite = FeatureAccessService.doctorAllows(res.ResponseData, 'ownWebsite');
+        this.allowAssistant = FeatureAccessService.doctorAllows(res.ResponseData, 'assistant');
       }
     });
   }

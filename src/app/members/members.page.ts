@@ -482,6 +482,7 @@ import { ChildService } from "src/app/services/child.service";
 import { BookingService } from "src/app/services/booking.service";
 import { NotificationService } from "src/app/services/notification.service";
 import { ReferralService } from "src/app/services/referral.service";
+import { FeatureAccessService, DoctorFeature } from "src/app/services/feature-access.service";
 import { PushService } from "src/app/services/push.service";
 
 @Component({
@@ -538,6 +539,7 @@ export class MembersPage implements OnInit {
     private bookingService: BookingService,
     private notificationService: NotificationService,
     private referralService: ReferralService,
+    private featureAccess: FeatureAccessService,
   ) {}
 
   async ngOnInit() {
@@ -634,13 +636,15 @@ export class MembersPage implements OnInit {
       async (res) => {
         if (res.IsSuccess) {
           this.doctorData = res.ResponseData;
-          const inventoryAllowed   = this.doctorData.AllowInventory  !== false;
-          const financialAllowed   = this.doctorData.AllowFinancial  === true;
-          const agentAllowed       = this.doctorData.AllowAgent       === true;
-          const analyticsAllowed   = this.doctorData.AllowAnalytics   === true;
-          const assistantAllowed   = this.doctorData.AllowAssistant   === true;
-          const coldChainAllowed   = this.doctorData.AllowColdChain   === true;
-          const managerAllowed     = this.doctorData.AllowManager     === true;
+          // Same rule as FeatureGuard on the routes, so menu and page always agree.
+          const allows = (f: DoctorFeature) => FeatureAccessService.doctorAllows(this.doctorData, f);
+          const inventoryAllowed   = allows('inventory');
+          const financialAllowed   = allows('financial');
+          const agentAllowed       = allows('agent');
+          const analyticsAllowed   = allows('analytics');
+          const assistantAllowed   = allows('assistant');
+          const coldChainAllowed   = allows('coldChain');
+          const managerAllowed     = allows('manager');
           this.profileImagePath = this.doctorData.ProfileImage;
           this.Name = this.doctorData.DisplayName;
           const clinics = this.doctorData.Clinics;
@@ -687,7 +691,7 @@ export class MembersPage implements OnInit {
               });
             }
 
-            if (AllowAnalytics) {
+            if (AllowAnalytics && analyticsAllowed) {
               this.appPages.push({
                 title: "Analytics",
                 url: "/members/doctor/analytics",
@@ -1066,6 +1070,7 @@ export class MembersPage implements OnInit {
 
   clearStorage() {
     this.push.stop();
+    this.featureAccess.reset();
     this.storage.clear();
     this.clinicService.clinics = null;
     this.clinicService.doctorId = null;

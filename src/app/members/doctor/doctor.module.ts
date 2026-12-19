@@ -4,6 +4,7 @@ import { FormsModule } from "@angular/forms";
 import { Routes, RouterModule } from "@angular/router";
 import { IonicModule } from "@ionic/angular";
 import { DoctorPage } from "./doctor.page";
+import { FeatureGuard } from "src/app/guards/feature.guard";
 
 const routes: Routes = [
   {
@@ -36,10 +37,14 @@ const routes: Routes = [
   },
   {
     path: "email-setting",
+    canActivate: [FeatureGuard],
+    data: { feature: 'ownEmail' },
     loadChildren: () => import('./email-setting/email-setting.module').then(m => m.EmailSettingPageModule)
   },
   {
     path: "website-setting",
+    canActivate: [FeatureGuard],
+    data: { feature: 'ownWebsite' },
     loadChildren: () => import('./website-setting/website-setting.module').then(m => m.WebsiteSettingPageModule)
   },
   {
@@ -52,18 +57,26 @@ const routes: Routes = [
   },
   {
     path: "analytics",
+    canActivate: [FeatureGuard],
+    data: { feature: 'analytics' },
     loadChildren: () => import('./analytics/analytics.module').then(m => m.AnalyticsPageModule)
   },
   {
     path: "personal-assistant",
+    canActivate: [FeatureGuard],
+    data: { feature: 'assistant' },
     loadChildren: () => import('./personal-assistant/personal-assistant.module').then(m => m.PersonalAssistantPageModule)
   },
   {
     path: "manager",
+    canActivate: [FeatureGuard],
+    data: { feature: 'manager' },
     loadChildren: () => import('./manager/manager.module').then(m => m.ManagerPageModule)
   },
   {
     path: "financial",
+    canActivate: [FeatureGuard],
+    data: { feature: 'financial' },
     loadChildren: () => import('./financial/financial.module').then(m => m.FinancialPageModule)
   },
   {
@@ -72,10 +85,14 @@ const routes: Routes = [
   },
   {
     path: "stock-management",
+    canActivate: [FeatureGuard],
+    data: { feature: 'inventory' },
     loadChildren: () => import('./stock-management/stock-management.module').then(m => m.StockManagementPageModule)
   },
   {
     path: "agent-module",
+    canActivate: [FeatureGuard],
+    data: { feature: 'agent' },
     loadChildren: () => import('./agent-module/agent-module.module').then(m => m.AgentModulePageModule)
   },
   {
@@ -104,6 +121,8 @@ const routes: Routes = [
   },
   {
     path: "cold-chain",
+    canActivate: [FeatureGuard],
+    data: { feature: 'coldChain' },
     loadChildren: () => import('./cold-chain/cold-chain.module').then(m => m.ColdChainPageModule)
   }
 ];
