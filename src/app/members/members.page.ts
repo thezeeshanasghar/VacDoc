@@ -640,6 +640,7 @@ export class MembersPage implements OnInit {
           const analyticsAllowed   = this.doctorData.AllowAnalytics   === true;
           const assistantAllowed   = this.doctorData.AllowAssistant   === true;
           const coldChainAllowed   = this.doctorData.AllowColdChain   === true;
+          const managerAllowed     = this.doctorData.AllowManager     === true;
           this.profileImagePath = this.doctorData.ProfileImage;
           this.Name = this.doctorData.DisplayName;
           const clinics = this.doctorData.Clinics;
@@ -849,14 +850,15 @@ export class MembersPage implements OnInit {
               });
             }
 
-            // Managers nav always shown to doctors, same pattern as AllowAssistant
-            // (a nav-visibility-only flag with no server-side enforcement of its own) —
-            // no separate flag needed for this.
-            this.appPages.push({
-              title: "Managers",
-              url: "/members/doctor/manager",
-              icon: "people-circle-outline"
-            });
+            // Managers nav only when VacAdmin ticks AllowManager (nav visibility only;
+            // existing manager accounts keep working when it is off).
+            if (managerAllowed) {
+              this.appPages.push({
+                title: "Managers",
+                url: "/members/doctor/manager",
+                icon: "people-circle-outline"
+              });
+            }
 
             if (agentAllowed) {
               this.appPages.push({
