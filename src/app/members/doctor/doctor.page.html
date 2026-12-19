@@ -28,7 +28,7 @@
       <ion-icon name="chevron-forward-outline" class="doc-card-arrow"></ion-icon>
     </div>
 
-    <div routerLink="/members/doctor/personal-assistant" class="doc-card card-pa">
+    <div *ngIf="allowAssistant" routerLink="/members/doctor/personal-assistant" class="doc-card card-pa">
       <div class="doc-card-icon">
         <ion-icon name="people-circle-outline"></ion-icon>
       </div>

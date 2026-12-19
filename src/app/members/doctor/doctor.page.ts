@@ -12,6 +12,7 @@ export class DoctorPage implements OnInit {
 
   allowOwnEmail = false;
   allowOwnWebsite = false;
+  allowAssistant = false;
 
   constructor(
     private storage: Storage,
@@ -27,6 +28,7 @@ export class DoctorPage implements OnInit {
       if (res.IsSuccess) {
         this.allowOwnEmail = res.ResponseData.AllowOwnEmail === true;
         this.allowOwnWebsite = res.ResponseData.AllowOwnWebsite === true;
+        this.allowAssistant = res.ResponseData.AllowAssistant === true;
       }
     });
   }
