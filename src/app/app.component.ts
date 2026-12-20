@@ -104,10 +104,18 @@ export class AppComponent {
       if (!userId) {
         return;
       }
-      this.storage.get(environment.SECURITY_STAMP).then(securityStamp => {
+      this.storage.get(environment.SECURITY_STAMP).then(async securityStamp => {
         if (!securityStamp) {
           // Logged in before SECURITY_STAMP was cached locally — nothing valid to
           // send server auth checks, so force a re-login to pick up a real stamp.
+          this.forceLogout();
+          return;
+        }
+        // Signed in before login tokens existed: every call goes out without one. The API still
+        // answers most of them (Auth:Mode Log), but refuses push registration (no_session), so the
+        // phone never gets pushes. Sign in again to get a token.
+        const authToken = AuthSession.loaded ? AuthSession.token : await AuthSession.load(this.storage);
+        if (!authToken) {
           this.forceLogout();
           return;
         }
@@ -120,10 +128,15 @@ export class AppComponent {
     });
   }
 
-  forceLogout() {
+  async forceLogout() {
+    let loginRoute = '/login';
+    try {
+      const user: any = await this.storage.get(environment.USER);
+      if (user && (user.UserType === 'PA' || user.UserType === 'MANAGER')) { loginRoute = '/loginpa'; }
+    } catch (e) { /* default to the doctor login */ }
     this.storage.clear().then(() => {
       this.loginService.changeState(false);
-      this.router.navigate(['/login']).then(() => {
+      this.router.navigate([loginRoute]).then(() => {
         window.location.reload();
       });
     });
