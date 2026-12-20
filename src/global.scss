@@ -582,6 +582,25 @@ ion-content.ion-padding > ion-card {
 }
 
 // ── Popover selects ───────────────────────────────────────────────────────────
+// Ionic 5 sets a `popover` property on the popover's inner component. Chrome 114+
+// has a native `popover` attribute, so it reflects onto the element and the
+// browser's own `[popover]` rule makes it position:fixed. The list then leaves
+// .popover-content, which collapses to 0px and (overflow:hidden) hides it: only the
+// backdrop shows and nothing can be picked (e.g. Agent on Add patient). Undo the
+// browser's [popover] styles inside Ionic popovers.
+.popover-content > [popover] {
+  position: static;
+  inset: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: auto;
+}
+
 .popover-content {
   border-radius: 14px !important;
   box-shadow:
