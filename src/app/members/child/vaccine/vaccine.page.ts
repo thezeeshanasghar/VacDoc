@@ -98,6 +98,9 @@ export class VaccinePage {
   pendingGrowth: any = null;
   private growthResume: { scheduleId: number, group: any[] } | null = null;
   canCollectPayment = true;
+  // Mode of payment (Cash/Online) is a Vaccine.pk-only feature: Doctor 1. Other doctors only invoice
+  // (download, edit, ungive) — no PAYMENT button and no "payment pending" colour.
+  get showPayment(): boolean { return this.canCollectPayment && this.doctorId === 1; }
   invoiceExistsMap: { [date: string]: boolean } = {};
   invoiceAmountMap: { [date: string]: number } = {};
   // Stage-4 (paid) override support (spec §3.4a): per-date invoice ownership/edit
@@ -1295,7 +1298,7 @@ removal(type: string){
   // green = all given, orange = all given but payment pending, red = missed (past + not all done), yellow = due within 7 days
   getGroupDateClass(dateKey: string, vaccines: any[]): string {
     if (this.allVaccinesGiven(vaccines)) {
-      if (this.canCollectPayment && this.hasUnpaidDoneVaccine(vaccines, dateKey))
+      if (this.showPayment && this.hasUnpaidDoneVaccine(vaccines, dateKey))
         return 'date-label--payment-pending';
       return 'date-label--given';
     }
