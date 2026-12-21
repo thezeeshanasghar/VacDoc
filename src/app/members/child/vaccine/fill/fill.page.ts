@@ -1118,12 +1118,8 @@ export class FillPage implements OnInit {
           if (!x || !x.Expiry) { return true; }
           return parseDay(x.Expiry) >= today();
         });
-        // FEFO: sort by expiry date ascending so earliest-expiring stock appears first
-        this.availableBatchLots.sort((a: any, b: any) => {
-          const dateA = a && a.Expiry ? parseDay(a.Expiry) : '9999-99-99';
-          const dateB = b && b.Expiry ? parseDay(b.Expiry) : '9999-99-99';
-          return dateA < dateB ? -1 : (dateA > dateB ? 1 : 0);
-        });
+        // Keep the server's order (expiry → Use first → smaller lot → older; BATCH_USE_FIRST_SPEC).
+        // Re-sorting by expiry alone here would lose the same-expiry tie-break.
         this.availableLots = Array.from(
           new Set(
             this.availableBatchLots

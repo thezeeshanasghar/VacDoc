@@ -4,7 +4,7 @@ import { today, parseDay } from 'src/app/shared/time';
 
 /**
  * Batch/Lot picker bottom sheet (spec §6).
- * FEFO pre-selected · expired batches blocked.
+ * Server order pre-selected (FEFO, then Use first / smaller lot on same expiry) · expired batches blocked.
  * Presented via ModalController; returns { batchLot, expiry, overrideReason: null } on USE.
  */
 @Component({
@@ -18,8 +18,9 @@ export class BatchPickerComponent implements OnInit {
   @Input() selectedLot = '';          // currently chosen BatchLot string
   @Input() mode: 'give' | 'correct' = 'give';
 
-  rows: Array<{ batchLot: string; expiry: string; qty: number; expired: boolean; isFefo: boolean; }> = [];
-  chosen: string | null = null;
+  // One row per lot (BatchLot + expiry day): the same lot bought on several bills is one physical lot.
+  rows: Array<{ key: string; batchLot: string; expiry: string; qty: number; expired: boolean; isFefo: boolean; useFirst: boolean; }> = [];
+  chosen: string | null = null;   // row key
 
   constructor(
     private modalController: ModalController,
@@ -27,30 +28,44 @@ export class BatchPickerComponent implements OnInit {
 
   ngOnInit() {
     const todayDay = today();
-    // Lots arrive FEFO-sorted (earliest expiry first). First non-expired = FEFO pick.
-    let fefoAssigned = false;
-    this.rows = (this.lots || []).map(l => {
+    // Lots arrive in the server's draw order (expiry → Use first → smaller lot → older).
+    // First non-expired merged row = the default pick.
+    const byKey: { [k: string]: any } = {};
+    (this.lots || []).forEach(l => {
       const batchLot = l && l.BatchLot ? String(l.BatchLot).trim() : '';
       const expRaw = l && l.Expiry ? parseDay(l.Expiry) : null;
-      const expired = !!expRaw && expRaw <= todayDay;
-      const isFefo = !expired && !fefoAssigned;
-      if (isFefo) { fefoAssigned = true; }
-      return {
+      const key = batchLot + '|' + (expRaw || '');
+      const qty = (l && typeof l.Quantity === 'number') ? l.Quantity : 0;
+      if (byKey[key]) {
+        byKey[key].qty += qty;
+        if (l && l.UseFirst) { byKey[key].useFirst = true; }
+        return;
+      }
+      const row = {
+        key,
         batchLot,
-        expiry: expRaw ? this.fmtMonthYear(expRaw) : '—',
-        qty: (l && typeof l.Quantity === 'number') ? l.Quantity : 0,
-        expired,
-        isFefo,
+        expiry: expRaw ? this.fmtDay(expRaw) : '—',
+        qty,
+        expired: !!expRaw && expRaw <= todayDay,
+        isFefo: false,
+        useFirst: !!(l && l.UseFirst),
       };
+      byKey[key] = row;
+      this.rows.push(row);
     });
-    // Pre-select: current choice if valid & not expired, else the FEFO pick.
+    const first = this.rows.find(r => !r.expired);
+    if (first) { first.isFefo = true; }
+    // Pre-select: current choice if valid & not expired, else the default pick.
     const current = this.rows.find(r => r.batchLot === this.selectedLot && !r.expired);
-    const fefo = this.rows.find(r => r.isFefo);
-    this.chosen = current ? current.batchLot : (fefo ? fefo.batchLot : null);
+    this.chosen = current ? current.key : (first ? first.key : null);
   }
 
-  private fmtMonthYear(d: string): string {
-    return d.substring(5, 7) + '-' + d.substring(0, 4);
+  private fmtDay(d: string): string {
+    return d.substring(8, 10) + '-' + d.substring(5, 7) + '-' + d.substring(0, 4);
+  }
+
+  chosenRow(): any {
+    return this.rows.find(r => r.key === this.chosen) || null;
   }
 
   title(): string {
@@ -59,12 +74,12 @@ export class BatchPickerComponent implements OnInit {
 
   select(row: any) {
     if (row.expired) { return; }
-    this.chosen = row.batchLot;
+    this.chosen = row.key;
     this.confirm();   // one tap applies the batch — no reason, no second confirm
   }
 
   confirm() {
-    const row = this.rows.find(r => r.batchLot === this.chosen);
+    const row = this.chosenRow();
     if (!row) { return; }
     this.dismissWith(row, null);
   }

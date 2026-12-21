@@ -559,12 +559,8 @@ export class BulkPage implements OnInit {
           return parseDay(x.Expiry) >= today();
         });
 
-        // FEFO: sort by expiry date ascending
-        allLots.sort((a: any, b: any) => {
-          const dateA = a && a.Expiry ? parseDay(a.Expiry) : '9999-99-99';
-          const dateB = b && b.Expiry ? parseDay(b.Expiry) : '9999-99-99';
-          return dateA < dateB ? -1 : (dateA > dateB ? 1 : 0);
-        });
+        // Keep the server's order (expiry → Use first → smaller lot → older; BATCH_USE_FIRST_SPEC).
+        // Re-sorting by expiry alone here would lose the same-expiry tie-break.
 
         this.availableBatchLotsPerRow[index] = allLots;
 

@@ -95,6 +95,11 @@ export class StockService {
     return this.http.post<any>(`${this.apiUrl}stock/opening-balance`, dto);
   }
 
+  // BATCH_USE_FIRST_SPEC — doctor pins / un-pins one lot (BatchLot + Expiry) of a brand at a clinic.
+  setUseFirst(dto: { DoctorId: number; ClinicId: number; BrandId: number; BatchLot: string; Expiry: string; On: boolean; }): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}stock/use-first`, dto);
+  }
+
   // v2 §7 — drift audit: counter vs ledger, per brand, floored at StockPeriodStart.
   checkIntegrity(clinicId: number): Observable<any> {
     return this.http.get<any>(`${this.apiUrl}stock/integrity?clinicId=${clinicId}`);

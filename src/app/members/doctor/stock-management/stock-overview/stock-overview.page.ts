@@ -21,6 +21,8 @@ export class StockOverviewPage {
   clinicId: number = 0;
   clinics: any[] = [];
   isDoctor = true;   // reconcile is doctor-only (§7); integrity check is read-only for anyone
+  canPin = false;    // "Use first" pin: doctor login only (BATCH_USE_FIRST_SPEC)
+  pinBusy = false;
 
   constructor(
     private stockService: StockService,
@@ -34,6 +36,7 @@ export class StockOverviewPage {
     this.doctorId = await this.storage.get(environment.DOCTOR_Id);
     const user = await this.storage.get(environment.USER);
     this.isDoctor = !(user && user.UserType === 'PA');
+    this.canPin = !!(user && user.UserType === 'DOCTOR');
     const clinic = await this.storage.get(environment.ON_CLINIC);
     this.clinicId = clinic ? clinic.Id : 0;
     const allClinics = await this.storage.get(environment.CLINICS);
@@ -100,6 +103,43 @@ export class StockOverviewPage {
       () => {
         loading.dismiss();
         this.toastService.create('Reconcile failed', 'danger');
+      }
+    );
+  }
+
+  // The pin only matters where another open lot of the brand shares this lot's expiry day.
+  hasExpiryTwin(brand: any, batch: any): boolean {
+    if (!batch || !batch.Expiry || this.isExpired(batch.Expiry)) { return false; }
+    const day = parseDay(batch.Expiry);
+    return (brand.Batches || []).some((b: any) =>
+      b !== batch && b.Expiry && parseDay(b.Expiry) === day && b.Quantity > 0);
+  }
+
+  toggleUseFirst(brand: any, batch: any) {
+    if (!this.canPin || this.pinBusy) { return; }
+    const on = !batch.UseFirst;
+    this.pinBusy = true;
+    this.stockService.setUseFirst({
+      DoctorId: Number(this.doctorId),
+      ClinicId: Number(this.clinicId),
+      BrandId: Number(brand.BrandId),
+      BatchLot: batch.BatchLot || '',
+      Expiry: batch.Expiry,
+      On: on,
+    }).subscribe(
+      (res: any) => {
+        this.pinBusy = false;
+        if (res && res.IsSuccess) {
+          (brand.Batches || []).forEach((b: any) => { b.UseFirst = on ? (b === batch) : (b === batch ? false : b.UseFirst); });
+          this.toastService.create(on ? (batch.BatchLot + ' will be used first') : 'Use first removed', 'success');
+        } else {
+          this.toastService.create((res && res.Message) || 'Could not update Use first', 'danger');
+        }
+      },
+      (err: any) => {
+        this.pinBusy = false;
+        const msg = err && err.error && err.error.Message ? err.error.Message : 'Could not update Use first';
+        this.toastService.create(msg, 'danger');
       }
     );
   }

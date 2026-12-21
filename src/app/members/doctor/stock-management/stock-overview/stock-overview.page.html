@@ -78,6 +78,7 @@
         <span>Batch</span>
         <span>Expiry</span>
         <span class="col-right">Qty</span>
+        <span></span>
       </div>
 
       <div
@@ -93,6 +94,14 @@
           <span class="expiry-tag soon-tag" *ngIf="!isExpired(batch.Expiry) && isExpiringSoon(batch.Expiry)">Soon</span>
         </span>
         <span class="col-right">{{ batch.Quantity }}</span>
+        <span class="col-pin">
+          <button type="button" class="pin-pill" *ngIf="canPin && hasExpiryTwin(brand, batch)"
+                  [class.on]="batch.UseFirst" [disabled]="pinBusy"
+                  (click)="toggleUseFirst(brand, batch); $event.stopPropagation()">
+            {{ batch.UseFirst ? '★ Use first' : 'Use first' }}
+          </button>
+          <span class="pin-pill on static" *ngIf="!canPin && batch.UseFirst">★ Use first</span>
+        </span>
       </div>
 
     </div>
