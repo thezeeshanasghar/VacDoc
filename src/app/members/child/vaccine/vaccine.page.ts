@@ -1921,10 +1921,11 @@ removal(type: string){
   // OFC is only recorded under 2 years; from the 2nd birthday it is locked and not counted.
   private ofcAllowedAt(given: any): boolean {
     if (!this.BirthYear) { return true; }
-    const dob = new Date(this.BirthYear);
-    const at = given ? new Date(given) : new Date();
-    if (isNaN(dob.getTime()) || isNaN(at.getTime())) { return true; }
-    return at < new Date(dob.getFullYear() + 2, dob.getMonth(), dob.getDate());
+    // Calendar days, same rule as the server (GrowthRules: given.Date < dob.Date.AddYears(2)).
+    const dob = parseDay(this.BirthYear);
+    const at = given ? parseDay(given) : today();
+    if (!dob || !at) { return true; }
+    return at < addYears(dob, 2);
   }
 
   // PA recording payment on a regular child's given doses must document growth first: at least one
