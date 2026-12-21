@@ -42,6 +42,9 @@ export class AddPage implements OnInit {
   fg1: FormGroup;
   fg2: FormGroup;
   formcontroll: boolean = false;
+  // True from the first Submit tap until the add request fails or the page is left.
+  // Blocks a double tap from sending two registrations (two accounts / two patients).
+  isSubmitting: boolean = false;
   vaccines: any;
   doctorId: any;
   clinic: any;
@@ -283,6 +286,7 @@ filterCountryCodes(value: string) {
   }
 
   ionViewWillEnter() {
+    this.isSubmitting = false;
     // Re-fetch on every visit, not just once at component construction (ngOnInit) -
     // a PA can switch online clinic on another page, then come back here without this
     // component ever being destroyed/recreated. Without this, selectedClinicId below
@@ -1187,6 +1191,18 @@ filterCountryCodes(value: string) {
   }
 
   async moveNextStep() {
+    // Set before any await so a second tap is rejected immediately.
+    if (this.isSubmitting) return;
+    this.isSubmitting = true;
+    try {
+      await this.submitNewChild();
+    } catch (e) {
+      this.isSubmitting = false;
+      throw e;
+    }
+  }
+
+  private async submitNewChild() {
     console.log("Form Group Value:", this.fg1.value);
     const cityControl = this.fg1.get("city");
     const city2Control = this.fg1.get("City2");
@@ -1349,12 +1365,14 @@ filterCountryCodes(value: string) {
         } else {
           loading.dismiss();
           this.formcontroll = false;
+          this.isSubmitting = false;
           this.toastService.create(res.Message, "danger");
         }
       },
       (err) => {
         loading.dismiss();
         this.formcontroll = false;
+        this.isSubmitting = false;
         this.toastService.create(err, "danger");
       }
     );
