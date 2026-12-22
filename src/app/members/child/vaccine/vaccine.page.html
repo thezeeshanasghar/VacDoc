@@ -430,8 +430,9 @@
       <div class="proof-need-text">
         <div class="proof-need-name">{{ n.Name }}</div>
         <div class="proof-need-sub">{{ n.Doses || 'Direct sale' }} · {{ n.Day }} · Rs {{ n.Amount | number }}</div>
+        <div class="proof-need-rejected" *ngIf="n.NewPhotoAsked">Doctor asked for a new photo{{ n.NewPhotoNote ? ': "' + n.NewPhotoNote + '"' : '' }}</div>
       </div>
-      <button type="button" class="proof-add" (click)="addProofFor(n)">Add photo</button>
+      <button type="button" class="proof-add" (click)="addProofFor(n)">{{ n.NewPhotoAsked ? 'Send new photo' : 'Add photo' }}</button>
     </div>
     <div class="proof-hint" *ngIf="proofNeeded.length === 0">No photos needed.</div>
     <div class="proof-hint">Only payments from the start day are listed. Pictures are deleted after 7 days.</div>
