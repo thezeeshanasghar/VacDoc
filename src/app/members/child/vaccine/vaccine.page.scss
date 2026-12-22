@@ -1039,3 +1039,10 @@ ion-content.ion-padding { --padding-bottom: 74px; }
   background: var(--vac-blue); color: #fff; border: 0; border-radius: 999px; padding: 7px 14px;
   font-family: var(--vac-font-body); font-weight: 700; font-size: 13px;
 }
+
+.proof-chip {
+  border: 0; border-radius: 999px; padding: 4px 10px;
+  font-family: var(--vac-font-body); font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.proof-chip--ok { background: #E5F5EC; color: #1F6E48; }
+.proof-chip--missing { background: #FFF6E5; color: #8A4B0B; cursor: pointer; }

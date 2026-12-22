@@ -89,6 +89,8 @@ export class VaccinePage {
   // Online payment screenshot (PA login, ONLINE_PAYMENT_PROOF_SPEC.md). Off until the server says Enabled.
   proofEnabled = false;
   proofNeeded: any[] = [];
+  proofItems: any[] = [];
+  private proofAutoOpened = false;  // ?photos=1 (from the dashboard banner) opens the list once           // every item from /mine (with and without photo), for the visit chip
   proofSheet: string = '';          // '' | 'ask' | 'preview' | 'need'
   proofIds: number[] = [];
   proofSaleBillNo: string = null;
@@ -2039,10 +2041,28 @@ removal(type: string){
       res => {
         const d = res && res.IsSuccess ? res.ResponseData : null;
         this.proofEnabled = !!(d && d.Enabled);
-        this.proofNeeded = d && d.Items ? d.Items.filter(function (x) { return !x.HasPhoto; }) : [];
+        this.proofItems = d && d.Items ? d.Items : [];
+        this.proofNeeded = this.proofItems.filter(function (x) { return !x.HasPhoto; });
+        if (!this.proofAutoOpened && this.route.snapshot.queryParamMap.get('photos') === '1') {
+          this.proofAutoOpened = true;
+          if (this.proofEnabled && this.proofNeeded.length > 0 && !this.proofSheet) { this.proofSheet = 'need'; }
+        }
       },
-      () => { this.proofEnabled = false; this.proofNeeded = []; }
+      () => { this.proofEnabled = false; this.proofNeeded = []; this.proofItems = []; }
     );
+  }
+
+  // The /mine item covering this visit group, or null (paid before the start day, not Online,
+  // not this PA's, or the photo is past its 7 days). Null = no chip.
+  proofItemForGroup(group: any[]): any {
+    if (!this.proofEnabled || !group || this.proofItems.length === 0) { return null; }
+    for (let i = 0; i < this.proofItems.length; i++) {
+      const ids = this.proofItems[i].ScheduleIds || [];
+      for (let j = 0; j < group.length; j++) {
+        if (ids.indexOf(group[j].Id) >= 0) { return this.proofItems[i]; }
+      }
+    }
+    return null;
   }
 
   openProofAsk(ids: number[], saleBillNo: string, amount: number) {

@@ -160,6 +160,12 @@
               </button>
             </ng-container>
 
+            <!-- Online payment screenshot chip (PA, from the start day only). -->
+            <ng-container *ngIf="usertype === 'PA' && isStage(item.value, item.key, 4) && proofItemForGroup(item.value) as pi">
+              <span *ngIf="pi.HasPhoto" class="proof-chip proof-chip--ok">Screenshot</span>
+              <button type="button" *ngIf="!pi.HasPhoto" class="proof-chip proof-chip--missing" (click)="addProofFor(pi)" title="Add the payment screenshot">No screenshot</button>
+            </ng-container>
+
             <!-- STAGE 4: PAID — read-only history, except a quiet override for the
                  doctor (always) or the PA who submitted the invoice, same day,
                  unedited (spec §3.4a). No GIVE/PAYMENT controls either way. -->

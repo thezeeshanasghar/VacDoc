@@ -215,3 +215,17 @@ $fx-ease: cubic-bezier(.2, .7, .3, 1);
     .dash-card, .dash-card-icon, .dash-card-label, .dash-card-sub, .dash-card-arrow { animation: none; }
   }
 }
+
+// ═══ Online payment screenshot banner (PA login) ═══════════════════════════
+.proof-banner {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: #FFF6E5; border: 1.5px solid #D97A16; border-radius: 12px;
+  padding: 12px; margin-bottom: 12px; text-align: left; color: #8A4B0B;
+  ion-icon { font-size: 18px; }
+}
+.proof-banner-count {
+  background: #D97A16; color: #fff; border-radius: 999px; min-width: 24px; height: 24px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--vac-font-body); font-weight: 800; font-size: 13px;
+}
+.proof-banner-text { flex: 1; font-family: var(--vac-font-body); font-weight: 700; font-size: 14px; }

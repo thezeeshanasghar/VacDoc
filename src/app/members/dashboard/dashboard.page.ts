@@ -12,6 +12,7 @@ import { DashboardService } from "src/app/services/dashboard.service";
 import { PaService } from "src/app/services/pa.service";
 import { ManagerService } from "src/app/services/manager.service";
 import { ChildService } from "src/app/services/child.service";
+import { PaymentProofService } from "src/app/services/payment-proof.service";
 
 const { App } = Plugins;
 
@@ -73,8 +74,33 @@ export class DashboardPage implements OnInit {
     private router: Router,
     private paService: PaService,
     private managerService: ManagerService,
-    private childService: ChildService
+    private childService: ChildService,
+    private proofService: PaymentProofService
   ) {}
+
+  // Online payments this PA still owes a screenshot for (empty until the doctor's start day).
+  proofNeeded: any[] = [];
+
+  loadProofs() {
+    if (!this.user || this.user.UserType !== 'PA') { this.proofNeeded = []; return; }
+    this.proofService.mine().subscribe(
+      res => {
+        const d = res && res.IsSuccess ? res.ResponseData : null;
+        this.proofNeeded = d && d.Enabled && d.Items ? d.Items.filter(function (x) { return !x.HasPhoto; }) : [];
+      },
+      () => { this.proofNeeded = []; }
+    );
+  }
+
+  // Opens the Photos needed list on a patient's Vaccines page, where the upload sheet lives.
+  openProofNeeded() {
+    const visit = this.proofNeeded.filter(function (x) { return !!x.ChildId; })[0];
+    if (!visit) {
+      this.toastService.create("Open any patient's Vaccines page and tap Photos needed", "warning");
+      return;
+    }
+    this.router.navigate(['/members/child/vaccine', visit.ChildId], { queryParams: { photos: 1 } });
+  }
 
   async ngOnInit() {
     this.doctorId = await this.storage.get(environment.DOCTOR_Id);
@@ -222,6 +248,8 @@ export class DashboardPage implements OnInit {
   }
 
   async ionViewDidEnter() {
+    if (!this.user) { this.user = await this.storage.get(environment.USER); }
+    this.loadProofs();
     this.storage.set(environment.SMS, 1);
     if (!this.platform.is('desktop') && !this.platform.is('mobileweb')) {
       this.androidPermissions.checkPermission(this.androidPermissions.PERMISSION.SEND_SMS).then(
