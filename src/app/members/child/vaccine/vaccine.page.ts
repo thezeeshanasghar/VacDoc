@@ -19,6 +19,7 @@ import { AuditPopoverComponent } from "./audit-popover/audit-popover.component";
 import { PdfOptionsPopoverComponent } from "./pdf-options-popover/pdf-options-popover.component";
 import { AuthSession } from 'src/app/services/auth-session';
 import { PaymentProofService, shrinkImage } from 'src/app/services/payment-proof.service';
+import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { today, dayOf, parseDay, diffDays, toLegacyDay, dayFromPicker, formatInstant, addMonths, addYears, addDays as dayAdd } from 'src/app/shared/time';
 
 @Component({
@@ -97,6 +98,7 @@ export class VaccinePage {
   proofAmount = 0;
   proofBlob: Blob = null;
   proofPreviewUrl: string = null;
+  proofPreviewSafe: SafeUrl = null;  // blob: URL marked safe, else Angular renders it as unsafe:blob: (broken image)
   proofSizeKb = 0;
   proofBusy = false;
   paymentTargetScheduleId: number = null;
@@ -162,6 +164,7 @@ export class VaccinePage {
     private actionSheetController: ActionSheetController,
     private cdr: ChangeDetectorRef,
     private proofService: PaymentProofService,
+    private sanitizer: DomSanitizer,
   ) {
     this.type = '';
   }
@@ -2089,6 +2092,7 @@ removal(type: string){
       this.clearProofPreview();
       this.proofBlob = blob;
       this.proofPreviewUrl = URL.createObjectURL(blob);
+      this.proofPreviewSafe = this.sanitizer.bypassSecurityTrustUrl(this.proofPreviewUrl);
       this.proofSizeKb = Math.max(1, Math.round(blob.size / 1024));
       this.proofSheet = 'preview';
     } catch (e) {
@@ -2132,6 +2136,7 @@ removal(type: string){
   private clearProofPreview() {
     if (this.proofPreviewUrl) { URL.revokeObjectURL(this.proofPreviewUrl); }
     this.proofPreviewUrl = null;
+    this.proofPreviewSafe = null;
     this.proofBlob = null;
     this.proofSizeKb = 0;
   }

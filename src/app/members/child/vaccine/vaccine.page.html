@@ -417,7 +417,7 @@
   </ng-container>
 
   <ng-container *ngIf="proofSheet === 'preview'">
-    <img *ngIf="proofPreviewUrl" [src]="proofPreviewUrl" class="proof-preview" alt="Payment screenshot">
+    <img *ngIf="proofPreviewSafe" [src]="proofPreviewSafe" class="proof-preview" alt="Payment screenshot">
     <div class="proof-hint">Shrunk to {{ proofSizeKb }} KB before upload</div>
     <div class="proof-actions">
       <button type="button" class="proof-btn" (click)="proofSheet = 'ask'" [disabled]="proofBusy">Choose again</button>
