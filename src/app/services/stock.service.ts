@@ -212,10 +212,11 @@ export class StockService {
     return this.http.get<any>(`${this.apiUrl}directsale/completed-for-pa/${paId}`);
   }
 
-  confirmDirectSale(saleBillNo: string, doctorId: number, callerUserId?: number, securityStamp?: string): Observable<any> {
+  confirmDirectSale(saleBillNo: string, doctorId: number, callerUserId?: number, securityStamp?: string, bankAmount?: number): Observable<any> {
     let url = `${this.apiUrl}directsale/by-bill/${encodeURIComponent(saleBillNo)}/confirm?doctorId=${doctorId}`;
     if (callerUserId) { url += `&callerUserId=${callerUserId}`; }
     if (securityStamp) { url += `&securityStamp=${encodeURIComponent(securityStamp)}`; }
+    if (bankAmount !== undefined && bankAmount !== null) { url += `&bankAmount=${bankAmount}`; }
     return this.http.patch<any>(url, {});
   }
 }

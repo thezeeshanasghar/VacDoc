@@ -6,6 +6,7 @@ import { StockService } from 'src/app/services/stock.service';
 import { ToastService } from 'src/app/shared/toast.service';
 import { environment } from 'src/environments/environment';
 import { formatDay, formatInstant, nowInstant } from 'src/app/shared/time';
+import { PaymentProofService } from 'src/app/services/payment-proof.service';
 
 // One card per PA on the Cash tab (built once per load, never inside the template).
 interface PaCard {
@@ -141,7 +142,25 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
   private callerUserId: number = null;
   private securityStamp: string = null;
 
+  // Online payment screenshots + daily Online match (doctor login only; ONLINE_PAYMENT_PROOF_SPEC.md)
+  isDoctorLogin = false;
+  proofEnabled = false;
+  private proofByInvoice: { [id: number]: any } = {};
+  private proofBySale: { [bill: string]: any } = {};
+  matchOpen: any[] = [];
+  matchDone: any[] = [];
+  matchInput: { [day: string]: { bank: string, reason: string, busy: boolean } } = {};
+  // Confirm box for an Online row
+  box: PaymentRow = null;
+  boxProof: any = null;
+  boxImageUrl: string = null;
+  boxImageNote = '';
+  boxAmount = '';
+  boxBusy = false;
+  boxZoom = false;
+
   constructor(
+    private proofService: PaymentProofService,
     private paService: PaService,
     private stockService: StockService,
     private storage: Storage,
@@ -165,6 +184,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
     }
     this.callerUserId = user && user.Id ? Number(user.Id) : null;
     this.securityStamp = await this.storage.get(environment.SECURITY_STAMP);
+    this.isDoctorLogin = !!(user && user.UserType === 'DOCTOR');
     this.ready = true;
 
     this.load();
@@ -343,6 +363,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
         this.loading = false;
         if (res && res.IsSuccess && res.ResponseData) {
           this.allRows = res.ResponseData as PaymentRow[];
+          this.loadProofStatus();
         } else if (res && res.IsSuccess && Array.isArray(res.ResponseData)) {
           this.allRows = res.ResponseData;
         } else {
@@ -356,6 +377,156 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
         // Fallback if endpoint not yet available
         this.loadFallback();
       }
+    );
+  }
+
+  // ---- Online payment screenshots + daily Online match ------------------------------------------
+
+  loadProofStatus() {
+    if (!this.isDoctorLogin) { return; }
+    this.proofService.status().subscribe(
+      res => {
+        const d = res && res.IsSuccess ? res.ResponseData : null;
+        this.proofEnabled = !!(d && d.Enabled);
+        const byInv: { [id: number]: any } = {};
+        const bySale: { [bill: string]: any } = {};
+        if (d && d.Invoices) { d.Invoices.forEach(function (x) { byInv[x.InvoiceSubmissionId] = x; }); }
+        if (d && d.Sales) { d.Sales.forEach(function (x) { bySale[x.SaleBillNo] = x; }); }
+        this.proofByInvoice = byInv;
+        this.proofBySale = bySale;
+        if (this.proofEnabled) { this.loadMatch(); }
+      },
+      () => { this.proofEnabled = false; }
+    );
+  }
+
+  // Proof status of a row, or null (no chip): fallback rows and payments before the start day have none.
+  proofOf(r: PaymentRow): any {
+    if (!this.proofEnabled || !r) { return null; }
+    if (r.RowType === 'DirectSale') { return r.DirectSaleBillNo ? (this.proofBySale[r.DirectSaleBillNo] || null) : null; }
+    if (r.RowType === 'Invoice') { return this.proofByInvoice[r.InvoiceSubmissionId || r.ScheduleId] || null; }
+    return null;
+  }
+
+  proofChip(r: PaymentRow): string {
+    const p = this.proofOf(r);
+    if (!p) { return ''; }
+    let t = p.ProofStatus === 'Screenshot' ? 'Screenshot' : (p.ProofStatus === 'Deleted' ? 'Picture deleted (7 days)' : 'No screenshot');
+    if (p.SamePictureAs) { t = 'Same picture as ' + p.SamePictureAs; }
+    if (p.Mixed) { t += ' · Mixed: part Online'; }
+    return t;
+  }
+
+  proofChipClass(r: PaymentRow): string {
+    const p = this.proofOf(r);
+    if (!p) { return ''; }
+    if (p.SamePictureAs) { return 'proof-chip proof-chip--bad'; }
+    return p.ProofStatus === 'Screenshot' ? 'proof-chip proof-chip--ok' : 'proof-chip proof-chip--warn';
+  }
+
+  loadMatch() {
+    this.proofService.getMatch().subscribe(
+      res => {
+        const d = res && res.IsSuccess ? res.ResponseData : null;
+        this.matchOpen = d && d.Open ? d.Open : [];
+        this.matchDone = d && d.Matched ? d.Matched.slice(0, 3) : [];
+        const inp = this.matchInput;
+        this.matchOpen.forEach(function (m) { if (!inp[m.Day]) { inp[m.Day] = { bank: '', reason: '', busy: false }; } });
+      },
+      () => { this.matchOpen = []; }
+    );
+  }
+
+  matchPas(m: any): string {
+    return (m.ByPa || []).map(function (x) { return x.Pa + ' ' + x.Count; }).join(', ');
+  }
+
+  matchDiff(m: any): number {
+    const inp = this.matchInput[m.Day];
+    const n = inp ? Number(String(inp.bank).replace(/[^0-9.]/g, '')) : NaN;
+    if (!inp || inp.bank === '' || isNaN(n)) { return null; }
+    return Math.round((n - m.Recorded) * 100) / 100;
+  }
+
+  saveMatch(m: any) {
+    const inp = this.matchInput[m.Day];
+    const diff = this.matchDiff(m);
+    if (!inp || diff === null || inp.busy) { return; }
+    if (diff !== 0 && !inp.reason.trim()) { this.toastService.create('The amounts differ. Write the reason.', 'warning'); return; }
+    inp.busy = true;
+    this.proofService.saveMatch(m.Day, Number(String(inp.bank).replace(/[^0-9.]/g, '')), inp.reason.trim()).subscribe(
+      res => {
+        inp.busy = false;
+        if (res && res.IsSuccess) {
+          this.toastService.create(res.Message || 'Matched', 'success');
+          this.loadMatch();
+        } else {
+          this.toastService.create((res && res.Message) || 'Could not save', 'danger');
+        }
+      },
+      () => { inp.busy = false; this.toastService.create('Could not save', 'danger'); }
+    );
+  }
+
+  // Confirm box for an Online row (spec 4.2): picture, prefilled bank amount, Confirm Receipt.
+  openBox(row: PaymentRow) {
+    this.box = row;
+    this.boxProof = this.proofOf(row);
+    this.boxAmount = String(Math.round(row.Amount || 0));
+    this.boxBusy = false;
+    this.boxZoom = false;
+    this.boxImageUrl = null;
+    this.boxImageNote = '';
+    const p = this.boxProof;
+    if (p && p.ProofId && p.ProofStatus === 'Screenshot') {
+      this.boxImageNote = 'Loading picture…';
+      this.proofService.image(p.ProofId).subscribe(
+        blob => { this.boxImageUrl = URL.createObjectURL(blob); this.boxImageNote = ''; },
+        err => { this.boxImageNote = err && err.status === 410 ? 'Picture deleted after 7 days' : 'Could not load the picture'; }
+      );
+    } else {
+      this.boxImageNote = p && p.ProofStatus === 'Deleted' ? 'Picture deleted after 7 days' : 'No screenshot';
+    }
+  }
+
+  closeBox() {
+    if (this.boxImageUrl) { URL.revokeObjectURL(this.boxImageUrl); }
+    this.box = null;
+    this.boxProof = null;
+    this.boxImageUrl = null;
+    this.boxZoom = false;
+  }
+
+  get boxDiff(): number {
+    if (!this.box) { return 0; }
+    const n = Number(String(this.boxAmount).replace(/[^0-9.]/g, ''));
+    if (this.boxAmount === '' || isNaN(n)) { return 0; }
+    return Math.round(n - (this.box.Amount || 0));
+  }
+
+  boxConfirm() {
+    const row = this.box;
+    if (!row || this.boxBusy) { return; }
+    const n = Number(String(this.boxAmount).replace(/[^0-9.]/g, ''));
+    const bank = this.boxAmount === '' || isNaN(n) ? null : n;
+    this.boxBusy = true;
+    const call = row.RowType === 'DirectSale'
+      ? this.stockService.confirmDirectSale(row.DirectSaleBillNo, this.doctorId, this.callerUserId, this.securityStamp, bank)
+      : this.paService.confirmInvoice(row.InvoiceSubmissionId || row.ScheduleId, this.doctorId, this.callerUserId, this.securityStamp, bank);
+    call.subscribe(
+      res => {
+        this.boxBusy = false;
+        if (res && res.IsSuccess) {
+          row.IsConfirmed = true;
+          row.ConfirmedAt = nowInstant().toISOString(); // time-ok
+          this.closeBox();
+          this.toastService.create('Payment confirmed', 'success');
+          this.load();
+        } else {
+          this.toastService.create((res && res.Message) || 'Failed to confirm', 'danger');
+        }
+      },
+      () => { this.boxBusy = false; this.toastService.create('Failed to confirm', 'danger'); }
     );
   }
 
@@ -975,6 +1146,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
 
   // Single row confirm
   async confirmPayment(row: PaymentRow) {
+    if (row.PaymentMode === 'Online' && this.proofOf(row)) { this.openBox(row); return; }
     const alert = await this.alertController.create({
       header: 'Confirm Payment Receipt',
       message: `Have you received PKR ${row.Amount.toLocaleString()} (${row.PaymentMode}) from ${row.PaName} for ${row.PatientName} — ${row.Vaccines}?`,
@@ -1029,6 +1201,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
 
   // Direct-sale row confirm
   async confirmDirectSale(row: PaymentRow) {
+    if (row.PaymentMode === 'Online' && this.proofOf(row)) { this.openBox(row); return; }
     const alert = await this.alertController.create({
       header: 'Confirm Payment Receipt',
       message: `Have you received PKR ${row.Amount.toLocaleString()} (${row.PaymentMode}) from ${row.PaName} for direct sale ${row.DirectSaleBillNo}?`,

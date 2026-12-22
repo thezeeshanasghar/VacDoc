@@ -21,6 +21,13 @@
 
 <ion-content class="ion-padding">
 
+  <!-- Online payment screenshots still missing (PA login) -->
+  <button type="button" *ngIf="usertype === 'PA' && proofEnabled && proofNeeded.length > 0" class="proof-banner" (click)="openProofNeeded()">
+    <span class="proof-banner-count">{{ proofNeeded.length }}</span>
+    <span class="proof-banner-text">Photos needed for Online payments</span>
+    <ion-icon name="chevron-forward-outline"></ion-icon>
+  </button>
+
   <!-- Golden marker: this family refused at home and no dose has been given since -->
   <div *ngIf="usertype === 'DOCTOR' && refusalFlag && refusalFlag.Active" class="refusal-flag">
     <ion-icon name="hand-left-outline"></ion-icon>
@@ -371,6 +378,58 @@
       <ion-icon name="chevron-forward-outline" class="pay-mode-chev"></ion-icon>
     </button>
   </div>
+</div>
+
+<!-- Online payment screenshot sheet (PA login) -->
+<div class="sheet-backdrop" *ngIf="proofSheet" (click)="closeProofSheet(true)"></div>
+<div class="sheet" *ngIf="proofSheet">
+  <div class="sheet-grab"></div>
+  <div class="sheet-title-row">
+    <div>
+      <div class="sheet-title">{{ proofSheet === 'need' ? 'Photos needed' : (proofSheet === 'preview' ? 'Check the picture' : 'Add payment screenshot') }}</div>
+      <div class="sheet-amount" *ngIf="proofSheet === 'ask' && proofAmount > 0">PKR {{ proofAmount | number }}</div>
+    </div>
+    <ion-icon name="close-outline" class="sheet-close" (click)="closeProofSheet(true)"></ion-icon>
+  </div>
+
+  <ng-container *ngIf="proofSheet === 'ask'">
+    <div class="proof-saved">Payment recorded: Online</div>
+    <div class="proof-hint">Add the screenshot of this payment now. The doctor checks it before confirming.</div>
+    <div class="pay-mode-list">
+      <label class="pay-mode-row proof-pick proof-pick--main">
+        <ion-icon name="camera-outline" class="pay-mode-icon pay-mode-icon--online"></ion-icon>
+        <span class="pay-mode-label">Take photo</span>
+        <input type="file" accept="image/*" capture="environment" (change)="onProofFile($event)">
+      </label>
+      <label class="pay-mode-row proof-pick">
+        <ion-icon name="images-outline" class="pay-mode-icon pay-mode-icon--online"></ion-icon>
+        <span class="pay-mode-label">Choose from gallery</span>
+        <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onProofFile($event)">
+      </label>
+    </div>
+    <button type="button" class="proof-later" (click)="closeProofSheet(true)">Later (Photos needed list)</button>
+  </ng-container>
+
+  <ng-container *ngIf="proofSheet === 'preview'">
+    <img *ngIf="proofPreviewUrl" [src]="proofPreviewUrl" class="proof-preview" alt="Payment screenshot">
+    <div class="proof-hint">Shrunk to {{ proofSizeKb }} KB before upload</div>
+    <div class="proof-actions">
+      <button type="button" class="proof-btn" (click)="proofSheet = 'ask'" [disabled]="proofBusy">Choose again</button>
+      <button type="button" class="proof-btn proof-btn--main" (click)="uploadProof()" [disabled]="proofBusy">{{ proofBusy ? 'Uploading…' : 'Upload' }}</button>
+    </div>
+  </ng-container>
+
+  <ng-container *ngIf="proofSheet === 'need'">
+    <div class="proof-need-row" *ngFor="let n of proofNeeded">
+      <div class="proof-need-text">
+        <div class="proof-need-name">{{ n.Name }}</div>
+        <div class="proof-need-sub">{{ n.Doses || 'Direct sale' }} · {{ n.Day }} · Rs {{ n.Amount | number }}</div>
+      </div>
+      <button type="button" class="proof-add" (click)="addProofFor(n)">Add photo</button>
+    </div>
+    <div class="proof-hint" *ngIf="proofNeeded.length === 0">No photos needed.</div>
+    <div class="proof-hint">Only payments from the start day are listed. Pictures are deleted after 7 days.</div>
+  </ng-container>
 </div>
 
 <!-- PA Assign sheet (spec §4.1 PA picker) -->

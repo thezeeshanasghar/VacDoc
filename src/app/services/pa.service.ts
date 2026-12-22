@@ -426,10 +426,11 @@ export class PaService extends BaseService {
     return this.http.patch(`${environment.BASE_URL}PaCashHandover/invoice/${invoiceId}/cancel-deleted-patient?doctorId=${doctorId}`, {}, this.httpOptions);
   }
 
-  confirmInvoice(invoiceSubmissionId: number, doctorId: number, callerUserId?: number, securityStamp?: string): Observable<any> {
+  confirmInvoice(invoiceSubmissionId: number, doctorId: number, callerUserId?: number, securityStamp?: string, bankAmount?: number): Observable<any> {
     const params = new URLSearchParams({ doctorId: String(doctorId) });
     if (callerUserId) { params.set('callerUserId', String(callerUserId)); }
     if (securityStamp) { params.set('securityStamp', securityStamp); }
+    if (bankAmount !== undefined && bankAmount !== null) { params.set('bankAmount', String(bankAmount)); }
     const url = `${this.API_PA}Schedule/confirm-invoice/${invoiceSubmissionId}?${params.toString()}`;
     return this.http.patch(url, {}, this.httpOptions).pipe(catchError(this.handleError));
   }

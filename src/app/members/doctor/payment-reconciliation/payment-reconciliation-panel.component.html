@@ -156,6 +156,25 @@
       </button>
     </div>
 
+    <!-- Daily Online match: what all bank and wallet accounts received vs Online recorded (doctor only) -->
+    <div class="match-strip" *ngIf="proofEnabled && (matchOpen.length > 0 || matchDone.length > 0)">
+      <div class="match-title">Daily Online match</div>
+      <div class="match-row" *ngFor="let m of matchOpen">
+        <div class="match-info">
+          <b>{{ m.Day | date:'d MMM' }}</b> · Online recorded <b>Rs {{ m.Recorded | number:'1.0-0' }}</b> · {{ m.Count }} payment{{ m.Count === 1 ? '' : 's' }} ({{ matchPas(m) }})
+        </div>
+        <label class="match-field">Bank and wallets received
+          <input type="text" inputmode="decimal" [(ngModel)]="matchInput[m.Day].bank" placeholder="Rs">
+        </label>
+        <input *ngIf="matchDiff(m) !== null && matchDiff(m) !== 0" class="match-reason" type="text" maxlength="255" [(ngModel)]="matchInput[m.Day].reason" placeholder="Reason for the difference">
+        <span class="match-diff" *ngIf="matchDiff(m) !== null && matchDiff(m) !== 0">Rs {{ (matchDiff(m) < 0 ? -matchDiff(m) : matchDiff(m)) | number:'1.0-0' }} {{ matchDiff(m) < 0 ? 'less' : 'more' }} than recorded</span>
+        <button class="btn-confirm-handover" [disabled]="matchDiff(m) === null || matchInput[m.Day].busy" (click)="saveMatch(m)">Save</button>
+      </div>
+      <div class="match-row match-row--done" *ngFor="let m of matchDone">
+        <span><b>{{ m.Day | date:'d MMM' }}</b> · {{ m.Difference === 0 ? 'Matched' : 'Matched with difference Rs ' + (m.Difference | number:'1.0-0') }}<span *ngIf="m.Reason"> · {{ m.Reason }}</span><span class="match-after" *ngIf="m.AfterMatch !== 0"> · Rs {{ m.AfterMatch | number:'1.0-0' }} recorded after match</span></span>
+      </div>
+    </div>
+
     <!-- Show: By PA (default) or the full payments table -->
     <div class="cash-toggle">
       <span class="cash-toggle-label">Show</span>
@@ -217,6 +236,7 @@
               <span class="growth-tag growth-tag-nm" *ngIf="growthNotMeasuredOf(r) > 0" [title]="growthNotMeasuredTip(r)">Not measured</span>
             </span>
             <span class="badge" [ngClass]="r.PaymentMode === 'Cash' ? 'badge-cash' : 'badge-online'">{{ r.PaymentMode || '—' }}</span>
+            <span *ngIf="proofChip(r)" [class]="proofChipClass(r)">{{ proofChip(r) }}</span>
             <span class="pa-inv-amt">{{ r.Amount | number:'1.0-0' }}</span>
             <button class="btn-confirm-row" (click)="confirmPayment(r)">Confirm</button>
           </div>
@@ -237,6 +257,7 @@
           <div class="pa-inv" *ngFor="let r of c.DirectSales">
             <span class="pa-tag pa-tag-amber">Direct sale</span>
             <span class="pa-inv-main"><b>{{ r.DirectSaleBillNo || r.PatientName }}</b><span class="pa-inv-sub">{{ r.PatientName }}</span></span>
+            <span *ngIf="proofChip(r)" [class]="proofChipClass(r)">{{ proofChip(r) }}</span>
             <span class="pa-inv-amt">{{ r.Amount | number:'1.0-0' }}</span>
             <button class="btn-delete-assignment" (click)="confirmDeleteDirectSale(r)" title="Reverse sale">🗑️</button>
             <button class="btn-confirm-row" [disabled]="!r.IsPaymentCollected" (click)="confirmDirectSale(r)">{{ r.IsPaymentCollected ? 'Confirm' : 'Not paid yet' }}</button>
@@ -423,6 +444,7 @@
                   <span class="badge" *ngIf="row.RowType !== 'AwaitingInvoice' && !(row.RowType === 'DirectSale' && !row.IsPaymentCollected)" [ngClass]="row.PaymentMode === 'Online' ? 'badge-online' : 'badge-cash'">
                     {{ row.PaymentMode || '—' }}
                   </span>
+                  <div *ngIf="proofChip(row)" [class]="proofChipClass(row)">{{ proofChip(row) }}</div>
                 </td>
                 <td class="col-status">
                   <!-- Normal invoice row -->
@@ -583,3 +605,33 @@
   </div>
   <div class="log-foot">All times PKT. <b>log</b> = written when it happened. <b>derived</b> = rebuilt from record timestamps. Only the parent's invoice downloads are tracked; PA and doctor re-downloads are not.</div>
 </aside>
+
+<!-- Confirm box for an Online row: the picture, the amount in the bank app, Confirm Receipt -->
+<div class="proof-box-backdrop" *ngIf="box" (click)="closeBox()"></div>
+<div class="proof-box" *ngIf="box">
+  <div class="proof-box-head">
+    <div>
+      <div class="proof-box-title">Confirm Payment Receipt</div>
+      <div class="proof-box-sub">{{ box.RowType === 'DirectSale' ? 'Direct sale ' + box.DirectSaleBillNo : box.PatientName }} · {{ box.PaName }} · PKR {{ box.Amount | number:'1.0-0' }} Online</div>
+    </div>
+    <button class="proof-box-x" (click)="closeBox()" aria-label="Close">&#10005;</button>
+  </div>
+  <div class="proof-box-body">
+    <div class="proof-box-pic" [class.zoom]="boxZoom">
+      <img *ngIf="boxImageUrl" [src]="boxImageUrl" alt="Payment screenshot" (click)="boxZoom = !boxZoom">
+      <div *ngIf="!boxImageUrl" class="proof-box-nopic">{{ boxImageNote }}</div>
+      <div *ngIf="boxProof && boxProof.SamePictureAs" class="proof-box-warn">Same picture as {{ boxProof.SamePictureAs }}. Confirm still allowed.</div>
+    </div>
+    <div class="proof-box-form">
+      <div class="proof-box-q">Have you received PKR {{ box.Amount | number:'1.0-0' }} (Online) from {{ box.PaName }}?</div>
+      <label class="proof-box-label">Amount you see in the bank app
+        <input type="text" inputmode="decimal" [(ngModel)]="boxAmount" [class.bad]="boxDiff !== 0">
+      </label>
+      <div class="proof-box-diff" *ngIf="boxDiff !== 0">Rs {{ (boxDiff < 0 ? -boxDiff : boxDiff) | number:'1.0-0' }} {{ boxDiff < 0 ? 'less' : 'more' }} than the invoice</div>
+      <div class="proof-box-btns">
+        <button class="btn-reject" (click)="closeBox()" [disabled]="boxBusy">Cancel</button>
+        <button class="btn-confirm-handover" (click)="boxConfirm()" [disabled]="boxBusy">{{ boxBusy ? 'Confirming…' : 'Confirm Receipt' }}</button>
+      </div>
+    </div>
+  </div>
+</div>

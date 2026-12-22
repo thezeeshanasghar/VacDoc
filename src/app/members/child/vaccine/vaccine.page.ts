@@ -18,6 +18,7 @@ import { InvoiceService } from "src/app/services/invoice.service";
 import { AuditPopoverComponent } from "./audit-popover/audit-popover.component";
 import { PdfOptionsPopoverComponent } from "./pdf-options-popover/pdf-options-popover.component";
 import { AuthSession } from 'src/app/services/auth-session';
+import { PaymentProofService, shrinkImage } from 'src/app/services/payment-proof.service';
 import { today, dayOf, parseDay, diffDays, toLegacyDay, dayFromPicker, formatInstant, addMonths, addYears, addDays as dayAdd } from 'src/app/shared/time';
 
 @Component({
@@ -84,6 +85,18 @@ export class VaccinePage {
   pendingAssignGroupIds: number[] = [];
   pendingReassignPA: any = null;
   paymentPopupOpen: boolean = false;
+
+  // Online payment screenshot (PA login, ONLINE_PAYMENT_PROOF_SPEC.md). Off until the server says Enabled.
+  proofEnabled = false;
+  proofNeeded: any[] = [];
+  proofSheet: string = '';          // '' | 'ask' | 'preview' | 'need'
+  proofIds: number[] = [];
+  proofSaleBillNo: string = null;
+  proofAmount = 0;
+  proofBlob: Blob = null;
+  proofPreviewUrl: string = null;
+  proofSizeKb = 0;
+  proofBusy = false;
   paymentTargetScheduleId: number = null;
   paymentTargetScheduleIds: number[] = [];
   paymentDueAmount: number = 0;
@@ -146,6 +159,7 @@ export class VaccinePage {
     private popoverController: PopoverController,
     private actionSheetController: ActionSheetController,
     private cdr: ChangeDetectorRef,
+    private proofService: PaymentProofService,
   ) {
     this.type = '';
   }
@@ -194,6 +208,7 @@ export class VaccinePage {
       this.storage.get(environment.SECURITY_STAMP).then(stamp => { this.securityStamp = stamp || null; });
       if (user.UserType === 'PA') {
         this.paId = Number(user.PAId) || null;
+        this.loadProofs();
         // invoice-status is keyed by DoctorId, not PaId — bulkinvoice.page.ts reads
         // this same storage key unconditionally for both user types.
         this.storage.get(environment.DOCTOR_Id).then(val => {
@@ -2017,6 +2032,90 @@ removal(type: string){
     }
   }
 
+  // ---- Online payment screenshot (PA) ----------------------------------------------------------
+
+  loadProofs() {
+    this.proofService.mine().subscribe(
+      res => {
+        const d = res && res.IsSuccess ? res.ResponseData : null;
+        this.proofEnabled = !!(d && d.Enabled);
+        this.proofNeeded = d && d.Items ? d.Items.filter(function (x) { return !x.HasPhoto; }) : [];
+      },
+      () => { this.proofEnabled = false; this.proofNeeded = []; }
+    );
+  }
+
+  openProofAsk(ids: number[], saleBillNo: string, amount: number) {
+    this.proofIds = ids || [];
+    this.proofSaleBillNo = saleBillNo;
+    this.proofAmount = amount || 0;
+    this.clearProofPreview();
+    this.proofSheet = 'ask';
+  }
+
+  openProofNeeded() { this.proofSheet = 'need'; }
+
+  addProofFor(item: any) {
+    this.openProofAsk(item.ScheduleIds || [], item.SaleBillNo || null, item.Amount || 0);
+  }
+
+  async onProofFile(ev: any) {
+    const input = ev && ev.target;
+    const file = input && input.files && input.files[0];
+    if (input) { input.value = ''; }
+    if (!file) { return; }
+    try {
+      const blob = await shrinkImage(file);
+      this.clearProofPreview();
+      this.proofBlob = blob;
+      this.proofPreviewUrl = URL.createObjectURL(blob);
+      this.proofSizeKb = Math.max(1, Math.round(blob.size / 1024));
+      this.proofSheet = 'preview';
+    } catch (e) {
+      this.toastService.create(typeof e === 'string' ? e : 'Could not read the picture.', 'danger');
+    }
+  }
+
+  uploadProof() {
+    if (!this.proofBlob || this.proofBusy) { return; }
+    this.proofBusy = true;
+    this.proofService.upload(this.proofBlob, this.proofIds, this.proofSaleBillNo).subscribe(
+      res => {
+        this.proofBusy = false;
+        if (res && res.IsSuccess) {
+          const same = res.ResponseData && res.ResponseData.SamePictureAs;
+          this.closeProofSheet(false);
+          this.toastService.create(same ? 'Screenshot added. Note: the same picture was used for ' + same + '.' : 'Screenshot added', same ? 'warning' : 'success');
+          this.loadProofs();
+        } else {
+          this.toastService.create((res && res.Message) || 'Upload failed. Payment is saved; try the photo again.', 'danger');
+        }
+      },
+      () => {
+        this.proofBusy = false;
+        this.toastService.create('Upload failed. Payment is saved; add the photo from Photos needed.', 'danger');
+      }
+    );
+  }
+
+  // Closing the ask/preview sheet without uploading: the payment stays recorded, the photo waits in Photos needed.
+  closeProofSheet(later: boolean) {
+    const wasAsking = this.proofSheet === 'ask' || this.proofSheet === 'preview';
+    this.proofSheet = '';
+    this.clearProofPreview();
+    if (later && wasAsking) {
+      this.toastService.create('Payment recorded: Online. Add the photo from Photos needed.', 'success');
+      this.loadProofs();
+    }
+  }
+
+  private clearProofPreview() {
+    if (this.proofPreviewUrl) { URL.revokeObjectURL(this.proofPreviewUrl); }
+    this.proofPreviewUrl = null;
+    this.proofBlob = null;
+    this.proofSizeKb = 0;
+  }
+
   closePaymentPopup() {
     this.pendingGrowth = null;
     this.paymentPopupOpen = false;
@@ -2034,6 +2133,7 @@ removal(type: string){
     await loading.present();
     // Record payment mode for ALL schedules in this visit in parallel
     const growth = this.pendingGrowth || {};
+    const paidAmount = this.paymentDueAmount;
     const calls = ids.map(id => this.scheduleService.recordPaymentMode(id, Object.assign({ PaymentMode: mode, CallerUserId: this.callerUserId, SecurityStamp: this.securityStamp }, growth)).toPromise());
     try {
       const results = await Promise.all(calls);
@@ -2041,8 +2141,12 @@ removal(type: string){
       const allOk = results.every((res: any) => res && res.IsSuccess);
       if (allOk) {
         this.closePaymentPopup();
-        this.toastService.create('Payment recorded: ' + mode, 'success');
         this.getVaccination();
+        if (mode === 'Online' && this.usertype === 'PA' && this.proofEnabled) {
+          this.openProofAsk(ids, null, paidAmount);
+        } else {
+          this.toastService.create('Payment recorded: ' + mode, 'success');
+        }
       } else {
         const failed = results.find((res: any) => !(res && res.IsSuccess)) as any;
         this.toastService.create((failed && failed.Message) || 'Failed to record payment — please try again', 'danger');
