@@ -602,6 +602,7 @@ export class VaccineAlertPage implements OnInit {
           `Reminder: Vaccination ${doseNames} for ${childName} is due. Please confirm your appointment.\n` +
           `Clinic: ${clinicName}\nPhone: ${clinicPhoneNumber}\n` +
           `View your child's vaccination record: ${recordLink}\nID: ${mobileNumber || ''}\nPassword: ${password}\n` +
+          this.appLinkLine() +
           `Thanks, ${this.displayName}`
         );
         let whatsappUrl: string;
@@ -629,6 +630,13 @@ export class VaccineAlertPage implements OnInit {
   );
 }
 
+  // Vaccine.pk app link, Doctor 1 patients only (ALERT_APP_LINK_SPEC.md). Empty for other doctors.
+  private appLinkLine(): string {
+    return Number(this.doctorId) === 1
+      ? 'Get the Vaccine.pk app: https://play.google.com/store/apps/details?id=vaccine.pk.app&referrer=utm_source%3Dalert\n'
+      : '';
+  }
+
   // Shortened SMS: dose + child + record link + the parent's ID and password (owner, 2026-12-16).
   // Clinic, phone and sign-off stay in the fuller WhatsApp message (openWhatsApp). User still taps Send in their Messages app,
   // so any reply (e.g. "how much does this cost?") lands where the doctor can see it.
@@ -651,7 +659,8 @@ export class VaccineAlertPage implements OnInit {
             (linkToken ? '?t=' + encodeURIComponent(linkToken) : '');
 
           const password = child.Child.User.Password ? child.Child.User.Password : '******';
-          const message = `Vaccination ${doseNames} for ${childNm} is due. ${recordLink}\nID: ${mobileNumber}\nPassword: ${password}`;
+          const message = `Vaccination ${doseNames} for ${childNm} is due. ${recordLink}\nID: ${mobileNumber}\nPassword: ${password}` +
+            (this.appLinkLine() ? '\n' + this.appLinkLine().trim() : '');
 
           const mobile = mobileNumber.replace(/^0+/, '');
           // iOS wants '&body=' before the number's query string, Android/others use '?body='.

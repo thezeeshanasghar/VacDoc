@@ -290,6 +290,13 @@ export class FollowUpPage implements OnInit {
     this.getAllClinicsFollowups();
   }
 
+  // Vaccine.pk app link, Doctor 1 patients only (ALERT_APP_LINK_SPEC.md). Empty for other doctors.
+  private appLinkLine(): string {
+    return Number(this.doctorId) === 1
+      ? 'Get the Vaccine.pk app: https://play.google.com/store/apps/details?id=vaccine.pk.app&referrer=utm_source%3Dalert\n'
+      : '';
+  }
+
   // Magic link: signs the parent in and opens the child's follow-up page. Plain login link if the API sent no token.
   private recordLink(child: any): string {
     const site = 'https://client.vaccinationcentre.com';
@@ -316,6 +323,7 @@ export class FollowUpPage implements OnInit {
       `Reminder: Follow-up visit for ${childName} is scheduled on ${nextVisitDate}.\n` +
       `Please confirm your appointment.\n` +
       `View your child's record: ${this.recordLink(child)}\nID: ${mobileNumber}\nPassword: ${password}\n` +
+      this.appLinkLine() +
       `Thanks${this.displayName ? ', ' + this.displayName : ''}`;
 
     const separator = this.platform.is('ios') ? '&' : '?';
@@ -351,6 +359,7 @@ export class FollowUpPage implements OnInit {
     `Reminder: Follow-up visit for ${childName} is scheduled on ${nextVisitDate}.\n` +
     `Please confirm your appointment.\n` +
     `View your child's record: ${this.recordLink(child)}\nID: ${mobileNumber}\nPassword: ${password}\n` +
+    this.appLinkLine() +
     `Thanks${this.displayName ? ', ' + this.displayName : ''}`
   );
 
