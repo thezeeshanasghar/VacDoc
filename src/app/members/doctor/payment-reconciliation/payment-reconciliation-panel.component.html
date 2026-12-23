@@ -235,7 +235,7 @@
               <span class="growth-tag growth-tag-miss" *ngIf="growthMissingOf(r) > 0" [title]="growthMissingTip(r)">Growth · {{ growthMissingOf(r) }} of {{ r.GrowthTotal }}</span>
               <span class="growth-tag growth-tag-nm" *ngIf="growthNotMeasuredOf(r) > 0" [title]="growthNotMeasuredTip(r)">Not measured</span>
             </span>
-            <span class="badge" [ngClass]="r.PaymentMode === 'Cash' ? 'badge-cash' : 'badge-online'">{{ r.PaymentMode || '—' }}</span>
+            <span class="badge" *ngIf="!proofChip(r)" [ngClass]="r.PaymentMode === 'Cash' ? 'badge-cash' : 'badge-online'">{{ r.PaymentMode || '—' }}</span>
             <span *ngIf="proofChip(r) && !hasPicture(r)" [class]="proofChipClass(r)">{{ proofChip(r) }}</span>
             <button type="button" *ngIf="proofChip(r) && hasPicture(r)" [class]="proofChipClass(r) + ' proof-chip-btn'" (click)="openProof(r)" title="See the screenshot"><img *ngIf="thumbOf(r)" [src]="thumbOf(r)" class="proof-thumb" alt=""><span *ngIf="!thumbOf(r)" class="proof-thumb proof-thumb--empty"></span>{{ proofChip(r) }}</button>
             <span class="pa-inv-amt">{{ r.Amount | number:'1.0-0' }}</span>
@@ -443,7 +443,7 @@
                 <td class="col-mode">
                   <span class="amount-val" *ngIf="row.RowType === 'AwaitingInvoice'">—</span>
                   <span class="amount-val" *ngIf="row.RowType === 'DirectSale' && !row.IsPaymentCollected">—</span>
-                  <span class="badge" *ngIf="row.RowType !== 'AwaitingInvoice' && !(row.RowType === 'DirectSale' && !row.IsPaymentCollected)" [ngClass]="row.PaymentMode === 'Online' ? 'badge-online' : 'badge-cash'">
+                  <span class="badge" *ngIf="row.RowType !== 'AwaitingInvoice' && !(row.RowType === 'DirectSale' && !row.IsPaymentCollected) && !proofChip(row)" [ngClass]="row.PaymentMode === 'Online' ? 'badge-online' : 'badge-cash'">
                     {{ row.PaymentMode || '—' }}
                   </span>
                   <div *ngIf="proofChip(row) && !hasPicture(row)" [class]="proofChipClass(row)">{{ proofChip(row) }}</div>
