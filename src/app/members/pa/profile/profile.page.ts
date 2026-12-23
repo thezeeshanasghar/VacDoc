@@ -68,6 +68,7 @@ export class PaProfilePage implements OnInit {
           return;
         }
         this.fg.controls["Name"].setValue(pa.Name);
+        this.savedName = (pa.Name || "").trim();
         this.fg.controls["Email"].setValue(pa.Email);
         this.storedImagePath = pa.ProfileImage;
         this.mobileNumber = pa.User ? pa.User.MobileNumber : "";
@@ -120,7 +121,14 @@ export class PaProfilePage implements OnInit {
     );
   }
 
+  savedName = "";  // name as loaded; only the doctor can change it (the API refuses a PA's rename)
+
   async updateProfile() {
+    if ((this.fg.value.Name || "").trim() !== this.savedName && this.savedName) {
+      this.toastService.create("Only your doctor can change your name.", "danger");
+      this.fg.controls["Name"].setValue(this.savedName);
+      return;
+    }
     if (this.fg.invalid) {
       this.toastService.create("Please fix the highlighted fields.", "danger");
       return;
