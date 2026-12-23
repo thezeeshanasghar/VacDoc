@@ -1032,10 +1032,11 @@ removal(type: string){
 
   download(id) {
     var request: DownloadRequest = {
-      uri: AuthSession.withToken(`${this.API_VACCINE}child/${id}/Download-Schedule-PDF`),
+      // ScheduleVerify returns the real PDF; Download-Schedule-PDF returns an HTML page that will not open as a PDF.
+      uri: AuthSession.withToken(`${this.API_VACCINE}child/${id}/ScheduleVerify`),
       title: this.ChildName + '-Schedule',
       description: '',
-      mimeType: '',
+      mimeType: 'application/pdf',
       visibleInDownloadsUi: true,
       notificationVisibility: NotificationVisibility.VisibleNotifyCompleted,
       // notificationVisibility: 0,
