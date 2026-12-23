@@ -236,7 +236,8 @@
               <span class="growth-tag growth-tag-nm" *ngIf="growthNotMeasuredOf(r) > 0" [title]="growthNotMeasuredTip(r)">Not measured</span>
             </span>
             <span class="badge" [ngClass]="r.PaymentMode === 'Cash' ? 'badge-cash' : 'badge-online'">{{ r.PaymentMode || '—' }}</span>
-            <span *ngIf="proofChip(r)" [class]="proofChipClass(r)">{{ proofChip(r) }}</span>
+            <span *ngIf="proofChip(r) && !hasPicture(r)" [class]="proofChipClass(r)">{{ proofChip(r) }}</span>
+            <button type="button" *ngIf="proofChip(r) && hasPicture(r)" [class]="proofChipClass(r) + ' proof-chip-btn'" (click)="openProof(r)" title="See the screenshot"><img *ngIf="thumbOf(r)" [src]="thumbOf(r)" class="proof-thumb" alt=""><span *ngIf="!thumbOf(r)" class="proof-thumb proof-thumb--empty"></span>{{ proofChip(r) }}</button>
             <span class="pa-inv-amt">{{ r.Amount | number:'1.0-0' }}</span>
             <button class="btn-confirm-row" (click)="confirmPayment(r)">Confirm</button>
           </div>
@@ -257,7 +258,8 @@
           <div class="pa-inv" *ngFor="let r of c.DirectSales">
             <span class="pa-tag pa-tag-amber">Direct sale</span>
             <span class="pa-inv-main"><b>{{ r.DirectSaleBillNo || r.PatientName }}</b><span class="pa-inv-sub">{{ r.PatientName }}</span></span>
-            <span *ngIf="proofChip(r)" [class]="proofChipClass(r)">{{ proofChip(r) }}</span>
+            <span *ngIf="proofChip(r) && !hasPicture(r)" [class]="proofChipClass(r)">{{ proofChip(r) }}</span>
+            <button type="button" *ngIf="proofChip(r) && hasPicture(r)" [class]="proofChipClass(r) + ' proof-chip-btn'" (click)="openProof(r)" title="See the screenshot"><img *ngIf="thumbOf(r)" [src]="thumbOf(r)" class="proof-thumb" alt=""><span *ngIf="!thumbOf(r)" class="proof-thumb proof-thumb--empty"></span>{{ proofChip(r) }}</button>
             <span class="pa-inv-amt">{{ r.Amount | number:'1.0-0' }}</span>
             <button class="btn-delete-assignment" (click)="confirmDeleteDirectSale(r)" title="Reverse sale">🗑️</button>
             <button class="btn-confirm-row" [disabled]="!r.IsPaymentCollected" (click)="confirmDirectSale(r)">{{ r.IsPaymentCollected ? 'Confirm' : 'Not paid yet' }}</button>
@@ -444,7 +446,8 @@
                   <span class="badge" *ngIf="row.RowType !== 'AwaitingInvoice' && !(row.RowType === 'DirectSale' && !row.IsPaymentCollected)" [ngClass]="row.PaymentMode === 'Online' ? 'badge-online' : 'badge-cash'">
                     {{ row.PaymentMode || '—' }}
                   </span>
-                  <div *ngIf="proofChip(row)" [class]="proofChipClass(row)">{{ proofChip(row) }}</div>
+                  <div *ngIf="proofChip(row) && !hasPicture(row)" [class]="proofChipClass(row)">{{ proofChip(row) }}</div>
+                  <button type="button" *ngIf="proofChip(row) && hasPicture(row)" [class]="proofChipClass(row) + ' proof-chip-btn'" (click)="openProof(row)" title="See the screenshot"><img *ngIf="thumbOf(row)" [src]="thumbOf(row)" class="proof-thumb" alt=""><span *ngIf="!thumbOf(row)" class="proof-thumb proof-thumb--empty"></span>{{ proofChip(row) }}</button>
                 </td>
                 <td class="col-status">
                   <!-- Normal invoice row -->
@@ -623,14 +626,21 @@
       <div *ngIf="boxProof && boxProof.SamePictureAs" class="proof-box-warn">Same picture as {{ boxProof.SamePictureAs }}. Confirm still allowed.</div>
     </div>
     <div class="proof-box-form">
+      <div class="proof-box-q" *ngIf="boxViewOnly">Already confirmed {{ formatDateTime(box.ConfirmedAt) }}.</div>
+      <ng-container *ngIf="!boxViewOnly">
       <div class="proof-box-q">Have you received PKR {{ box.Amount | number:'1.0-0' }} (Online) from {{ box.PaName }}?</div>
       <label class="proof-box-label">Amount you see in the bank app
         <input type="text" inputmode="decimal" [(ngModel)]="boxAmount" [class.bad]="boxDiff !== 0">
       </label>
       <div class="proof-box-diff" *ngIf="boxDiff !== 0">Rs {{ (boxDiff < 0 ? -boxDiff : boxDiff) | number:'1.0-0' }} {{ boxDiff < 0 ? 'less' : 'more' }} than the invoice</div>
+      </ng-container>
+      <label class="proof-box-label" *ngIf="boxAsking">Note for {{ box.PaName || 'the PA' }} (optional)
+        <input type="text" maxlength="255" [(ngModel)]="boxNote" placeholder="e.g. Amount does not show">
+      </label>
       <div class="proof-box-btns">
-        <button class="btn-reject" (click)="closeBox()" [disabled]="boxBusy">Cancel</button>
-        <button class="btn-confirm-handover" (click)="boxConfirm()" [disabled]="boxBusy">{{ boxBusy ? 'Confirming…' : 'Confirm Receipt' }}</button>
+        <button class="btn-reject" (click)="closeBox()" [disabled]="boxBusy">{{ boxViewOnly ? 'Close' : 'Cancel' }}</button>
+        <button class="btn-ask-photo" *ngIf="boxCanAsk" (click)="boxAskNewPhoto()" [disabled]="boxBusy">{{ boxAsking ? 'Send back to ' + (box.PaName || 'PA') : 'Ask for new photo' }}</button>
+        <button class="btn-confirm-handover" *ngIf="!boxViewOnly && !boxAsking" (click)="boxConfirm()" [disabled]="boxBusy">{{ boxBusy ? 'Confirming…' : 'Confirm Receipt' }}</button>
       </div>
     </div>
   </div>

@@ -37,6 +37,11 @@ export class PaymentProofService extends BaseService {
     return this.http.get(`${this.API}PaymentProof/${proofId}/image`, { responseType: 'blob' });
   }
 
+  // Doctor: reject the screenshot and ask the PA for a new one. The payment is unchanged.
+  askNewPhoto(proofId: string, note: string): Observable<any> {
+    return this.http.patch(`${this.API}PaymentProof/${proofId}/new-photo`, { Note: note || null }).pipe(catchError(this.handleError));
+  }
+
   // Doctor: daily Online match.
   getMatch(): Observable<any> {
     return this.http.get(`${this.API}OnlineMatch`).pipe(catchError(this.handleError));

@@ -1143,6 +1143,7 @@ $vac-record-tint: #EFEAFA;
   font-size: 11px;
   color: var(--vac-ink-3);
 }
+
 /* Visit fee breakdown (VISIT_FEE_BREAKDOWN_SPEC.md) — amber-red, warning only */
 .amount-parts { font-size: 12px; color: var(--vac-ink-3); }
 .fee-zero { color: #C2410C; font-weight: 700; }
@@ -1173,6 +1174,14 @@ $vac-record-tint: #EFEAFA;
 .proof-chip--ok { background: var(--vac-green-tint); color: #1F6E48; }
 .proof-chip--warn { background: #FFF6E5; color: #8A4B0B; }
 .proof-chip--bad { background: var(--vac-red-tint); color: #A83232; }
+// Screenshot chip with the picture in it (approved mock): click opens the Confirm box, picture enlarges there
+.proof-chip-btn {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid currentColor; border-radius: 8px;
+  padding: 2px 8px 2px 2px; cursor: pointer; vertical-align: middle;
+  &:hover { filter: brightness(0.96); }
+}
+.proof-thumb { width: 24px; height: 36px; object-fit: cover; border-radius: 4px; background: #fff; display: block; }
+.proof-thumb--empty { background: var(--vac-surface); border: 1px dashed currentColor; }
 
 .match-strip {
   background: #fff; border: 1px solid var(--vac-border); border-radius: 12px; padding: 12px 14px; margin: 12px 0;
@@ -1207,6 +1216,11 @@ $vac-record-tint: #EFEAFA;
   display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
   img { max-width: 100%; max-height: 60vh; object-fit: contain; cursor: zoom-in; }
   &.zoom img { max-height: none; cursor: zoom-out; }
+}
+.btn-ask-photo {
+  padding: 8px 14px; font-size: 13px; font-weight: 700; background: #fff; color: #A83232;
+  border: 1.5px solid #A83232; border-radius: 8px; cursor: pointer;
+  &:disabled { opacity: .5; cursor: default; }
 }
 .proof-box-nopic { color: #8A4B0B; font-weight: 700; font-size: 14px; padding: 20px; text-align: center; }
 .proof-box-warn { background: var(--vac-red-tint); color: #A83232; font-weight: 700; font-size: 12px; padding: 8px 10px; width: 100%; box-sizing: border-box; }

@@ -1,4 +1,5 @@
-import { Component, Input, OnChanges, OnInit, SimpleChanges } from '@angular/core';
+import { Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges } from '@angular/core';
+import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { AlertController, LoadingController } from '@ionic/angular';
 import { Storage } from '@ionic/storage';
 import { PaService } from 'src/app/services/pa.service';
@@ -89,7 +90,7 @@ interface GrowthPaStat { PaId: number; PaName: string; Missing: number; NotMeasu
 })
 // The "Cash" tab of PA Assignment Tracking. Clinic/PA scope comes from the tracking page's own
 // filter bar, so this panel has no header or clinic/PA pickers of its own.
-export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
+export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, OnDestroy {
   @Input() clinicId: number | null = null;
   @Input() paId: number | null = null;
   doctorId: number | null = null;
@@ -153,13 +154,20 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
   // Confirm box for an Online row
   box: PaymentRow = null;
   boxProof: any = null;
-  boxImageUrl: string = null;
+  boxImageUrl: SafeUrl = null;  // blob: URL marked safe, else Angular 8 renders unsafe:blob: (broken image)
+  // Row thumbnails (approved mock): one picture per ProofId, fetched with the login token as a blob
+  private thumbs: { [proofId: string]: SafeUrl } = {};
+  private thumbRaw: string[] = [];
+  private thumbBusy: { [proofId: string]: boolean } = {};
   boxImageNote = '';
   boxAmount = '';
   boxBusy = false;
   boxZoom = false;
+  boxAsking = false;   // 'Ask for new photo' pressed: note field shown
+  boxNote = '';
 
   constructor(
+    private sanitizer: DomSanitizer,
     private proofService: PaymentProofService,
     private paService: PaService,
     private stockService: StockService,
@@ -411,7 +419,10 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
   proofChip(r: PaymentRow): string {
     const p = this.proofOf(r);
     if (!p) { return ''; }
-    let t = p.ProofStatus === 'Screenshot' ? 'Screenshot' : (p.ProofStatus === 'Deleted' ? 'Picture deleted (7 days)' : 'No screenshot');
+    let t = p.ProofStatus === 'Screenshot' ? 'Screenshot'
+      : p.ProofStatus === 'Deleted' ? 'Picture deleted (7 days)'
+      : p.ProofStatus === 'NewPhotoAsked' ? 'New photo asked · waiting for ' + (r.PaName || 'PA')
+      : 'No screenshot';
     if (p.SamePictureAs) { t = 'Same picture as ' + p.SamePictureAs; }
     if (p.Mixed) { t += ' · Mixed: part Online'; }
     return t;
@@ -469,32 +480,109 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
   }
 
   // Confirm box for an Online row (spec 4.2): picture, prefilled bank amount, Confirm Receipt.
+  // Thumbnail on the Screenshot chip; fetched once per picture, only for rows on screen.
+  thumbOf(r: PaymentRow): SafeUrl {
+    const p = this.proofOf(r);
+    if (!p || !p.ProofId || p.ProofStatus !== 'Screenshot') { return null; }
+    if (this.thumbs[p.ProofId]) { return this.thumbs[p.ProofId]; }
+    this.fetchPicture(p.ProofId);
+    return null;
+  }
+
+  hasPicture(r: PaymentRow): boolean {
+    const p = this.proofOf(r);
+    return !!(p && p.ProofId && p.ProofStatus === 'Screenshot');
+  }
+
+  private fetchPicture(proofId: string, onFail?: (err: any) => void) {
+    if (this.thumbBusy[proofId]) { return; }
+    this.thumbBusy[proofId] = true;
+    this.proofService.image(proofId).subscribe(
+      blob => {
+        const raw = URL.createObjectURL(blob);
+        this.thumbRaw.push(raw);
+        this.thumbs[proofId] = this.sanitizer.bypassSecurityTrustUrl(raw);
+        if (this.box && this.boxProof && this.boxProof.ProofId === proofId) { this.boxImageUrl = this.thumbs[proofId]; this.boxImageNote = ''; }
+      },
+      err => {
+        this.thumbBusy[proofId] = false;
+        if (this.box && this.boxProof && this.boxProof.ProofId === proofId) {
+          this.boxImageNote = err && err.status === 410 ? 'Picture deleted after 7 days' : 'Could not load the picture';
+        }
+        if (onFail) { onFail(err); }
+      }
+    );
+  }
+
+  // Click on the Screenshot chip: same box as Confirm. A confirmed row opens it to look only.
+  openProof(row: PaymentRow) {
+    this.openBox(row);
+  }
+
   openBox(row: PaymentRow) {
     this.box = row;
     this.boxProof = this.proofOf(row);
     this.boxAmount = String(Math.round(row.Amount || 0));
     this.boxBusy = false;
     this.boxZoom = false;
+    this.boxAsking = false;
+    this.boxNote = '';
     this.boxImageUrl = null;
     this.boxImageNote = '';
     const p = this.boxProof;
     if (p && p.ProofId && p.ProofStatus === 'Screenshot') {
+      if (this.thumbs[p.ProofId]) { this.boxImageUrl = this.thumbs[p.ProofId]; return; }
       this.boxImageNote = 'Loading picture…';
-      this.proofService.image(p.ProofId).subscribe(
-        blob => { this.boxImageUrl = URL.createObjectURL(blob); this.boxImageNote = ''; },
-        err => { this.boxImageNote = err && err.status === 410 ? 'Picture deleted after 7 days' : 'Could not load the picture'; }
-      );
+      this.thumbBusy[p.ProofId] = false; // retry if an earlier fetch failed
+      this.fetchPicture(p.ProofId);
     } else {
-      this.boxImageNote = p && p.ProofStatus === 'Deleted' ? 'Picture deleted after 7 days' : 'No screenshot';
+      this.boxImageNote = p && p.ProofStatus === 'Deleted' ? 'Picture deleted after 7 days'
+        : p && p.ProofStatus === 'NewPhotoAsked' ? 'New photo asked' + (p.NewPhotoNote ? ': "' + p.NewPhotoNote + '"' : '') + '. Waiting for ' + (row.PaName || 'the PA') + '.'
+        : 'No screenshot';
     }
   }
 
+  get boxCanAsk(): boolean {
+    return !!(this.box && !this.box.IsConfirmed && this.boxProof && this.boxProof.ProofId && this.boxProof.ProofStatus === 'Screenshot');
+  }
+
+  // Ask for new photo: first press shows the note field, second press sends it. Payment is unchanged.
+  boxAskNewPhoto() {
+    if (!this.boxCanAsk || this.boxBusy) { return; }
+    if (!this.boxAsking) { this.boxAsking = true; return; }
+    const p = this.boxProof;
+    const pa = (this.box && this.box.PaName) || 'the PA';
+    this.boxBusy = true;
+    this.proofService.askNewPhoto(p.ProofId, this.boxNote.trim()).subscribe(
+      res => {
+        this.boxBusy = false;
+        if (res && res.IsSuccess) {
+          this.closeBox();
+          this.toastService.create('New photo asked from ' + pa + '. The payment is not cancelled.', 'success');
+          this.loadProofStatus();
+        } else {
+          this.toastService.create((res && res.Message) || 'Could not ask for a new photo', 'danger');
+        }
+      },
+      () => { this.boxBusy = false; this.toastService.create('Could not ask for a new photo', 'danger'); }
+    );
+  }
+
+  get boxViewOnly(): boolean {
+    return !!(this.box && this.box.IsConfirmed);
+  }
+
   closeBox() {
-    if (this.boxImageUrl) { URL.revokeObjectURL(this.boxImageUrl); }
     this.box = null;
     this.boxProof = null;
     this.boxImageUrl = null;
     this.boxZoom = false;
+  }
+
+  ngOnDestroy() {
+    this.thumbRaw.forEach(function (u) { URL.revokeObjectURL(u); });
+    this.thumbRaw = [];
+    this.thumbs = {};
   }
 
   get boxDiff(): number {
@@ -506,7 +594,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges {
 
   boxConfirm() {
     const row = this.box;
-    if (!row || this.boxBusy) { return; }
+    if (!row || this.boxBusy || row.IsConfirmed) { return; }
     const n = Number(String(this.boxAmount).replace(/[^0-9.]/g, ''));
     const bank = this.boxAmount === '' || isNaN(n) ? null : n;
     this.boxBusy = true;
