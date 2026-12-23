@@ -75,15 +75,9 @@ export class ProfilePage implements OnInit {
         ])
       ),
       ShowMobile: [null],
-      PhoneNo: new FormControl(
-        "",
-        Validators.compose([
-          Validators.required,
-          Validators.minLength(7),
-          Validators.maxLength(11),
-          Validators.pattern("^([0-9]*)$")
-        ])
-      ),
+      // No field on the page any more: patients see the clinic phone (appointment number).
+      // Kept so a save sends back the stored value unchanged.
+      PhoneNo: [""],
       ShowPhone: [null],
       PMDC: new FormControl(
         "",

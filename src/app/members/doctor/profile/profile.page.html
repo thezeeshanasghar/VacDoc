@@ -71,34 +71,7 @@
           </div>
         </ng-container>
       </div>
-      <ion-label color="primary">Display</ion-label>
-      <ion-checkbox
-        slot="end"
-        formControlName="ShowMobile"
-        required
-      ></ion-checkbox>
     </ion-item>
-    <ion-item>
-      <ion-label color="primary" position="floating">Phone No</ion-label>
-      <ion-input type="text" formControlName="PhoneNo" required></ion-input>
-      <ion-label color="primary">Display</ion-label>
-      <ion-checkbox
-        slot="end"
-        formControlName="ShowPhone"
-        required
-      ></ion-checkbox>
-    </ion-item>
-    <div class="validation-errors">
-      <ng-container *ngFor="let validation of validation_messages.PhoneNo">
-        <div
-          class="error-message"
-          *ngIf="fg.get('PhoneNo').hasError(validation.type) && (fg.get('PhoneNo').dirty || fg.get('PhoneNo').touched)"
-        >
-          <ion-icon name="information-circle-outline"></ion-icon> {{
-          validation.message }}
-        </div>
-      </ng-container>
-    </div>
     <ion-item>
       <ion-label color="primary" position="floating">PMDC <span class="ion-text-wrap">(optional)</span></ion-label>
       <ion-input type="text" formControlName="PMDC"></ion-input>

@@ -77,12 +77,13 @@
           </ion-col>
           <ion-col size="8">
             <ion-item class="custom-item-background">
-              <ion-label color="primary" position="floating">Mobile Number With WhatsApp</ion-label>
+              <ion-label color="primary" position="floating">Mobile Number</ion-label>
               <ion-input type="text" formControlName="MobileNumber" required></ion-input>
             </ion-item>
           </ion-col>
         </ion-row>
       </ion-grid>
+      <div class="field-hint">You sign in with this number. Patients don't see it.</div>
 
       <div class="validation-errors">
         <ng-container *ngFor="let validation of validation_messages.mobileNumber">

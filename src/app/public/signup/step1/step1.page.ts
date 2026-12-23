@@ -65,7 +65,6 @@ export class Step1Page implements OnInit {
           phoneValidator('CountryCode')
         ])
       ),
-      ShowMobile: [true],
     }, { validators: this.passwordsMatchValidator });
   }
 
@@ -426,7 +425,7 @@ export class Step1Page implements OnInit {
       { type: "pattern", message: "Please enter a valid email." },
     ],
     mobileNumber: [
-      { type: "required", message: "MobileNumber With Whatsapp is required." },
+      { type: "required", message: "Mobile number is required." },
     ],
   };
 
