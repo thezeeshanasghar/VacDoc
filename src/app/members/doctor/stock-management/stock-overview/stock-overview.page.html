@@ -95,7 +95,7 @@
         </span>
         <span class="col-right">{{ batch.Quantity }}</span>
         <span class="col-pin">
-          <button type="button" class="pin-pill" *ngIf="canPin && hasExpiryTwin(brand, batch)"
+          <button type="button" class="pin-pill" *ngIf="canPin && hasOtherBatch(brand, batch)"
                   [class.on]="batch.UseFirst" [disabled]="pinBusy"
                   (click)="toggleUseFirst(brand, batch); $event.stopPropagation()">
             {{ batch.UseFirst ? '★ Use first' : 'Use first' }}

@@ -4,7 +4,7 @@ import { today, parseDay } from 'src/app/shared/time';
 
 /**
  * Batch/Lot picker bottom sheet (spec §6).
- * Server order pre-selected (FEFO, then Use first / smaller lot on same expiry) · expired batches blocked.
+ * Server order pre-selected (Use first pin, then FEFO / smaller lot) · expired batches blocked.
  * Presented via ModalController; returns { batchLot, expiry, overrideReason: null } on USE.
  */
 @Component({
@@ -28,7 +28,7 @@ export class BatchPickerComponent implements OnInit {
 
   ngOnInit() {
     const todayDay = today();
-    // Lots arrive in the server's draw order (expiry → Use first → smaller lot → older).
+    // Lots arrive in the server's draw order (Use first → expiry → smaller lot → older).
     // First non-expired merged row = the default pick.
     const byKey: { [k: string]: any } = {};
     (this.lots || []).forEach(l => {

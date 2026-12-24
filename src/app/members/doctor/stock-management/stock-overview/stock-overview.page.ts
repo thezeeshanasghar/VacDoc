@@ -108,11 +108,14 @@ export class StockOverviewPage {
   }
 
   // The pin only matters where another open lot of the brand shares this lot's expiry day.
-  hasExpiryTwin(brand: any, batch: any): boolean {
-    if (!batch || !batch.Expiry || this.isExpired(batch.Expiry)) { return false; }
-    const day = parseDay(batch.Expiry);
-    return (brand.Batches || []).some((b: any) =>
-      b !== batch && b.Expiry && parseDay(b.Expiry) === day && b.Quantity > 0);
+  // "Use first" is offered on every open, unexpired batch of a brand that has 2+ open batches
+  // (BATCH_USE_FIRST_SPEC v2: a pin beats an earlier expiry). A pinned batch always shows its
+  // toggle so it can be removed.
+  hasOtherBatch(brand: any, batch: any): boolean {
+    if (!batch || batch.Quantity <= 0) { return false; }
+    if (batch.UseFirst) { return true; }
+    if (batch.Expiry && this.isExpired(batch.Expiry)) { return false; }
+    return (brand.Batches || []).some((b: any) => b !== batch && b.Quantity > 0);
   }
 
   toggleUseFirst(brand: any, batch: any) {

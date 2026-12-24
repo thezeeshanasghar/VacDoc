@@ -1118,8 +1118,8 @@ export class FillPage implements OnInit {
           if (!x || !x.Expiry) { return true; }
           return parseDay(x.Expiry) >= today();
         });
-        // Keep the server's order (expiry → Use first → smaller lot → older; BATCH_USE_FIRST_SPEC).
-        // Re-sorting by expiry alone here would lose the same-expiry tie-break.
+        // Keep the server's order (Use first → expiry → smaller lot → older; BATCH_USE_FIRST_SPEC).
+        // Re-sorting by expiry here would drop the doctor's Use first pin.
         this.availableLots = Array.from(
           new Set(
             this.availableBatchLots

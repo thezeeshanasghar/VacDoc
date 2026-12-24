@@ -559,8 +559,8 @@ export class BulkPage implements OnInit {
           return parseDay(x.Expiry) >= today();
         });
 
-        // Keep the server's order (expiry → Use first → smaller lot → older; BATCH_USE_FIRST_SPEC).
-        // Re-sorting by expiry alone here would lose the same-expiry tie-break.
+        // Keep the server's order (Use first → expiry → smaller lot → older; BATCH_USE_FIRST_SPEC).
+        // Re-sorting by expiry here would drop the doctor's Use first pin.
 
         this.availableBatchLotsPerRow[index] = allLots;
 
