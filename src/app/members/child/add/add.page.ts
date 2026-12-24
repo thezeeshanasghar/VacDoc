@@ -1301,13 +1301,19 @@ filterCountryCodes(value: string) {
           if (res.ResponseData.Gender == "Girl")
             sms1 +=
               "Miss. " + this.titlecasePipe.transform(res.ResponseData.Name);
-          sms1 += ", your account has been created successfully.\n";
+          // Doctor 1 = Vaccine.pk: brand name + Play link instead of the web login line (ALERT_APP_LINK_SPEC.md D4-D6).
+          const isVaccinePk = Number(this.doctorId) === 1;
+          sms1 += isVaccinePk
+            ? ", your Vaccine.pk account has been created successfully.\n"
+            : ", your account has been created successfully.\n";
           sms1 +=
             "\n👤 User ID: +" +
             res.ResponseData.CountryCode +
             res.ResponseData.MobileNumber;
           sms1 += "\n🔑 Password: " + res.ResponseData.Password;
-          sms1 += "\n\n🌐 Login:\nhttps://client.vaccinationcentre.com/";
+          sms1 += isVaccinePk
+            ? "\n\n📱 Get the Vaccine.pk app:\nhttps://play.google.com/store/apps/details?id=vaccine.pk.app&referrer=utm_source%3Dregistration"
+            : "\n\n🌐 Login:\nhttps://client.vaccinationcentre.com/";
           sms1 +=
             "\n\nYou can now view vaccination records, upcoming vaccines, follow-up schedules, and receive reminders.";
           sms1 += "\n\n📞 Clinic: " + this.clinic.PhoneNumber;
