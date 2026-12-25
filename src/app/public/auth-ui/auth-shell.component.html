@@ -1,0 +1,19 @@
+<div class="vf-page">
+  <header class="vf-head">
+    <div class="vf-brand">
+      <img src="assets/vc-logo.png" alt="" width="44" height="44">
+      <div>Vaccination Centre<span>For doctors</span></div>
+    </div>
+    <div class="vf-title">
+      <h1>{{ heading }}</h1>
+      <p>{{ sub }}</p>
+      <ol class="vf-steps" *ngIf="step > 0">
+        <li [class.on]="step >= 1" [attr.aria-current]="step === 1 ? 'step' : null"><b><ion-icon *ngIf="step > 1" name="checkmark-outline"></ion-icon><ng-container *ngIf="step <= 1">1</ng-container></b>Your account</li>
+        <li class="vf-line" aria-hidden="true"></li>
+        <li [class.on]="step >= 2" [attr.aria-current]="step === 2 ? 'step' : null"><b><ion-icon *ngIf="step > 2" name="checkmark-outline"></ion-icon><ng-container *ngIf="step <= 2">2</ng-container></b>Your clinic</li>
+      </ol>
+    </div>
+    <i class="vf-gold" aria-hidden="true"></i>
+  </header>
+  <main class="vf-sheet"><div class="vf-body"><ng-content></ng-content></div></main>
+</div>

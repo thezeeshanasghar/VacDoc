@@ -275,7 +275,7 @@ export class DashboardPage implements OnInit {
             this.clinicCount = this.Clinics.length;
             this.clinicsExist = this.clinicCount > 0;
             if (!this.clinicsExist) {
-                this.router.navigateByUrl('/members/doctor/clinic/add');
+                this.router.navigateByUrl('/signup/clinic');
                 resolve();
                 return;
             }

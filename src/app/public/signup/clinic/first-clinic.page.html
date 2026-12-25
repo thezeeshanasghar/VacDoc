@@ -1,0 +1,37 @@
+<ion-content>
+  <app-auth-shell *ngIf="!done" heading="Add your clinic" sub="Your account is ready. This is the last step." [step]="2">
+    <form class="vf-form" (ngSubmit)="submit()" novalidate>
+      <div [class.vf-bad]="err.name">
+        <div class="vf-box"><label for="vf-name">Clinic name</label>
+          <input id="vf-name" name="name" type="text" autocomplete="organization" autocapitalize="words" [(ngModel)]="f.name" (ngModelChange)="changed('name')" [attr.aria-invalid]="!!err.name"></div>
+        <div class="vf-err" *ngIf="err.name">{{ err.name }}</div>
+      </div>
+      <div [class.vf-bad]="err.phone">
+        <div class="vf-box"><label for="vf-phone">Clinic phone number</label>
+          <input id="vf-phone" name="phone" type="tel" autocomplete="off" [(ngModel)]="f.phone" (ngModelChange)="changed('phone')" [attr.aria-invalid]="!!err.phone"></div>
+        <div [class]="err.phone ? 'vf-err' : 'vf-hint'">{{ err.phone || 'Patients see this number for appointments.' }}</div>
+      </div>
+      <div [class.vf-bad]="err.address">
+        <div class="vf-box"><label for="vf-address">Address</label>
+          <input id="vf-address" name="address" type="text" autocomplete="street-address" autocapitalize="words" [(ngModel)]="f.address" (ngModelChange)="changed('address')" [attr.aria-invalid]="!!err.address"></div>
+        <div class="vf-err" *ngIf="err.address">{{ err.address }}</div>
+      </div>
+      <div [class.vf-bad]="err.fee">
+        <div class="vf-box"><label for="vf-fee">Consultation fee (Rs)</label>
+          <input id="vf-fee" name="fee" type="text" inputmode="numeric" autocomplete="off" maxlength="7" [(ngModel)]="f.fee" (ngModelChange)="changed('fee')" [attr.aria-invalid]="!!err.fee"></div>
+        <div [class]="err.fee ? 'vf-err' : 'vf-hint'">{{ err.fee || 'Whole rupees, 0 or more.' }}</div>
+      </div>
+      <div class="vf-box"><label for="vf-reg">Registration no. (optional)</label>
+        <input id="vf-reg" name="reg" type="text" autocomplete="off" [(ngModel)]="f.reg"></div>
+      <div class="vf-alert" role="alert" *ngIf="alert">{{ alert }}</div>
+      <button type="submit" class="vf-btn" [disabled]="busy">{{ busy ? 'Saving...' : 'Finish' }}</button>
+    </form>
+  </app-auth-shell>
+
+  <app-auth-shell *ngIf="done" heading="You’re all set" sub="Your account and clinic are ready." [step]="3">
+    <h2>What to do next</h2>
+    <p class="vf-text" *ngIf="fromApp">Close this page and sign in to the VC Doctor app with your mobile number and password, or carry on here.</p>
+    <p class="vf-text" *ngIf="!fromApp">Install the VC Doctor app and sign in with your mobile number and password, or carry on here.</p>
+    <button type="button" class="vf-btn" (click)="dashboard()">Go to my dashboard</button>
+  </app-auth-shell>
+</ion-content>

@@ -1,107 +1,49 @@
-<ion-header>
-  <ion-toolbar color="primary">
-    <ion-buttons slot="start">
-      <ion-back-button defaultHref="login"></ion-back-button>
-    </ion-buttons>
-    <ion-title>Sign Up</ion-title>
-  </ion-toolbar>
-</ion-header>
-
-<ion-content class="ion-padding">
-  <div class="page-wrap">
-  <ion-card>
-    <form [formGroup]="fg">
-
-      <ion-item class="custom-item-background">
-        <ion-label color="primary" position="floating">Printed Name</ion-label>
-        <ion-input type="text" formControlName="DisplayName" class="ion-text-capitalize" required></ion-input>
-      </ion-item>
-      <div class="validation-errors">
-        <ng-container *ngFor="let validation of validation_messages.displayName">
-          <div class="error-message"
-            *ngIf="fg.get('DisplayName').hasError(validation.type) && (fg.get('DisplayName').dirty || fg.get('DisplayName').touched)">
-            <ion-icon name="information-circle-outline"></ion-icon> {{ validation.message }}
-          </div>
-        </ng-container>
-      </div>
-
-      <ion-item class="custom-item-background">
-        <ion-label color="primary" position="floating">Email</ion-label>
-        <ion-input type="text" formControlName="Email" required></ion-input>
-      </ion-item>
-      <div class="validation-errors">
-        <ng-container *ngFor="let validation of validation_messages.email">
-          <div class="error-message"
-            *ngIf="fg.get('Email').hasError(validation.type) && (fg.get('Email').dirty || fg.get('Email').touched)">
-            <ion-icon name="information-circle-outline"></ion-icon> {{ validation.message }}
-          </div>
-        </ng-container>
-      </div>
-
-      <ion-item class="custom-item-background">
-        <ion-label color="primary" position="floating">Password</ion-label>
-        <ion-input type="password" formControlName="Password" required></ion-input>
-      </ion-item>
-      <div class="validation-errors">
-        <ng-container *ngFor="let validation of validation_messages.password">
-          <div class="error-message"
-            *ngIf="fg.get('Password').hasError(validation.type) && (fg.get('Password').dirty || fg.get('Password').touched)">
-            <ion-icon name="information-circle-outline"></ion-icon> {{ validation.message }}
-          </div>
-        </ng-container>
-      </div>
-
-      <ion-item class="custom-item-background">
-        <ion-label color="primary" position="floating">Confirm Password</ion-label>
-        <ion-input type="password" formControlName="ConfirmPassword" required></ion-input>
-      </ion-item>
-      <div class="validation-errors">
-        <ng-container *ngFor="let validation of validation_messages.confirmPassword">
-          <div class="error-message"
-            *ngIf="fg.get('ConfirmPassword').hasError(validation.type) && (fg.get('ConfirmPassword').dirty || fg.get('ConfirmPassword').touched)">
-            <ion-icon name="information-circle-outline"></ion-icon> {{ validation.message }}
-          </div>
-        </ng-container>
-      </div>
-
-      <ion-grid>
-        <ion-row class="form-row">
-          <ion-col size="4">
-            <ion-item class="custom-item-background">
-              <ion-label color="primary" position="floating">Country Code</ion-label>
-              <ion-select formControlName="CountryCode">
-                <ion-select-option *ngFor="let country of countryCodes" [value]="country.code">(+{{ country.code }}) {{
-                  country.name }}</ion-select-option>
-              </ion-select>
-            </ion-item>
-          </ion-col>
-          <ion-col size="8">
-            <ion-item class="custom-item-background">
-              <ion-label color="primary" position="floating">Mobile Number</ion-label>
-              <ion-input type="text" formControlName="MobileNumber" required></ion-input>
-            </ion-item>
-          </ion-col>
-        </ion-row>
-      </ion-grid>
-      <div class="field-hint">You sign in with this number. Patients don't see it.</div>
-
-      <div class="validation-errors">
-        <ng-container *ngFor="let validation of validation_messages.mobileNumber">
-          <div class="error-message"
-            *ngIf="fg.get('MobileNumber').hasError(validation.type) && (fg.get('MobileNumber').dirty || fg.get('MobileNumber').touched)">
-            <ion-icon name="information-circle-outline"></ion-icon> {{ validation.message }}
-          </div>
-        </ng-container>
-        <div class="error-message"
-          *ngIf="fg.get('MobileNumber').hasError('phoneInvalid') && (fg.get('MobileNumber').dirty || fg.get('MobileNumber').touched)">
-          <ion-icon name="information-circle-outline"></ion-icon> {{ fg.get('MobileNumber').getError('phoneInvalid') }}
+<ion-content>
+  <app-auth-shell heading="Create your doctor account" sub="Takes about a minute." [step]="1">
+    <form class="vf-form" (ngSubmit)="submit()" novalidate>
+      <div [class.vf-bad]="err.name">
+        <div class="vf-box">
+          <label for="vf-name">Full name</label>
+          <input id="vf-name" name="name" type="text" autocomplete="name" autocapitalize="words" maxlength="60" [(ngModel)]="f.name" (ngModelChange)="changed('name')" [attr.aria-invalid]="!!err.name" aria-describedby="vf-name-note">
         </div>
+        <div id="vf-name-note" [class]="err.name ? 'vf-err' : 'vf-hint'">{{ err.name || 'As it should be printed, e.g. Dr. Ayesha Khan' }}</div>
       </div>
+
+      <div [class.vf-bad]="err.mobile">
+        <div class="vf-box">
+          <label for="vf-mobile">Mobile number</label>
+          <div class="vf-cc">
+            +{{ cc }}<ion-icon name="chevron-down-outline" aria-hidden="true"></ion-icon>
+            <select name="cc" aria-label="Country code" autocomplete="tel-country-code" [(ngModel)]="cc" (ngModelChange)="changed('mobile')">
+              <option *ngFor="let c of countries" [value]="c.code">{{ c.name }} (+{{ c.code }})</option>
+            </select>
+          </div>
+          <input id="vf-mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel-national" [placeholder]="cc === '92' ? '300 1234567' : ''" [(ngModel)]="f.mobile" (ngModelChange)="changed('mobile')" [attr.aria-invalid]="!!err.mobile" aria-describedby="vf-mobile-note">
+        </div>
+        <div id="vf-mobile-note" [class]="err.mobile ? 'vf-err' : 'vf-hint'">{{ err.mobile || 'You sign in with this number. Patients don’t see it.' }}</div>
+        <a *ngIf="taken" class="vf-link vf-inline" routerLink="/login">Sign in with this number</a>
+      </div>
+
+      <div [class.vf-bad]="err.email">
+        <div class="vf-box">
+          <label for="vf-email">Email</label>
+          <input id="vf-email" name="email" type="email" autocomplete="email" autocapitalize="none" [(ngModel)]="f.email" (ngModelChange)="changed('email')" [attr.aria-invalid]="!!err.email" aria-describedby="vf-email-note">
+        </div>
+        <div id="vf-email-note" [class]="err.email ? 'vf-err' : 'vf-hint'">{{ err.email || 'We send your account details here.' }}</div>
+      </div>
+
+      <div [class.vf-bad]="err.password">
+        <div class="vf-box">
+          <label for="vf-password">Create a password</label>
+          <input id="vf-password" name="new-password" [type]="show ? 'text' : 'password'" autocomplete="new-password" autocapitalize="none" [(ngModel)]="f.password" (ngModelChange)="changed('password')" [attr.aria-invalid]="!!err.password" aria-describedby="vf-password-note">
+          <button type="button" class="vf-eye" (click)="show = !show" [attr.aria-label]="show ? 'Hide password' : 'Show password'">{{ show ? 'Hide' : 'Show' }}</button>
+        </div>
+        <div id="vf-password-note" [class]="err.password ? 'vf-err' : 'vf-hint'">{{ err.password || 'At least 8 characters' }}</div>
+      </div>
+
+      <div class="vf-alert" role="alert" *ngIf="alert">{{ alert }}</div>
+      <button type="submit" class="vf-btn" [disabled]="busy">{{ busy ? 'Creating your account...' : 'Continue' }}</button>
+      <div class="vf-foot">Already registered?<a class="vf-link" routerLink="/login">Sign in</a></div>
     </form>
-    <ion-button (click)="nextpage()" [disabled]="!fg.valid && !isSubmitted && hasValidationErrors()"
-      style="display: block; margin: auto; width: 150px; margin-top: 15px; margin-bottom: 15px;">
-      {{ isSubmitted && fg.valid ? 'Processing...' : 'Sign Up' }}
-    </ion-button>
-  </ion-card>
-  </div>
+  </app-auth-shell>
 </ion-content>

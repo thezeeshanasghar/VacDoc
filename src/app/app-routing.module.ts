@@ -16,6 +16,10 @@ const routes: Routes = [
     path: 'signup', 
     loadChildren: () => import('./public/signup/signup.module').then(m => m.SignupPageModule)
   },
+  {
+    path: 'delete-account',
+    loadChildren: () => import('./public/delete-account/delete-account.module').then(m => m.DeleteAccountPageModule)
+  },
   { 
     path: 'forget', 
     loadChildren: () => import('./public/forget/forget.module').then(m => m.ForgetPageModule)

@@ -1,0 +1,54 @@
+<ion-content>
+  <app-auth-shell *ngIf="!sent && !kept" heading="Delete your doctor account" sub="We check each request before deleting anything.">
+    <div>
+      <h2>Deleted</h2>
+      <ul class="vf-list">
+        <li>Your name, mobile number, email, password and photo</li>
+        <li>Sign-in for you, your assistants and managers</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Kept</h2>
+      <ul class="vf-list">
+        <li>Your patients’ vaccination records, so families don’t lose them</li>
+        <li>Past invoices and stock history, for accounts</li>
+      </ul>
+    </div>
+    <form class="vf-form" (ngSubmit)="send()" novalidate>
+      <div [class.vf-bad]="err.mobile">
+        <div class="vf-box">
+          <label for="vf-mobile">Mobile number</label>
+          <div class="vf-cc">
+            +{{ cc }}<ion-icon name="chevron-down-outline" aria-hidden="true"></ion-icon>
+            <select name="cc" aria-label="Country code" autocomplete="tel-country-code" [(ngModel)]="cc" (ngModelChange)="changed('mobile')">
+              <option *ngFor="let c of countries" [value]="c.code">{{ c.name }} (+{{ c.code }})</option>
+            </select>
+          </div>
+          <input id="vf-mobile" name="mobile" type="tel" autocomplete="username" [(ngModel)]="f.mobile" (ngModelChange)="changed('mobile')" [attr.aria-invalid]="!!err.mobile">
+        </div>
+        <div class="vf-err" *ngIf="err.mobile">{{ err.mobile }}</div>
+      </div>
+      <div [class.vf-bad]="err.password">
+        <div class="vf-box">
+          <label for="vf-password">Password</label>
+          <input id="vf-password" name="password" [type]="show ? 'text' : 'password'" autocomplete="current-password" [(ngModel)]="f.password" (ngModelChange)="changed('password')" [attr.aria-invalid]="!!err.password">
+          <button type="button" class="vf-eye" (click)="show = !show" [attr.aria-label]="show ? 'Hide password' : 'Show password'">{{ show ? 'Hide' : 'Show' }}</button>
+        </div>
+        <div [class]="err.password ? 'vf-err' : 'vf-hint'">{{ err.password || 'To confirm this is your account' }}</div>
+      </div>
+      <div class="vf-alert" role="alert" *ngIf="alert">{{ alert }}</div>
+      <button type="submit" class="vf-btn vf-danger" [disabled]="busy">{{ busy ? 'Sending...' : 'Send deletion request' }}</button>
+    </form>
+  </app-auth-shell>
+
+  <app-auth-shell *ngIf="sent" heading="Request received" [sub]="who">
+    <p class="vf-text">We will delete your account by <strong>{{ due }}</strong> and email you when it is done.</p>
+    <p class="vf-text">Until then you can still sign in. Changed your mind? Cancel the request here.</p>
+    <div class="vf-alert" role="alert" *ngIf="alert">{{ alert }}</div>
+    <button type="button" class="vf-btn vf-quiet" (click)="keep()" [disabled]="busy">{{ busy ? 'Cancelling...' : 'Keep my account' }}</button>
+  </app-auth-shell>
+
+  <app-auth-shell *ngIf="kept" heading="Your account is kept" sub="The deletion request is cancelled.">
+    <p class="vf-text">Nothing was deleted. You can sign in as usual.</p>
+  </app-auth-shell>
+</ion-content>

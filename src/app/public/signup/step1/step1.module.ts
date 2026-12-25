@@ -1,27 +1,10 @@
 import { NgModule } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { Routes, RouterModule } from '@angular/router';
-
-import { IonicModule } from '@ionic/angular';
-
+import { RouterModule } from '@angular/router';
+import { AuthUiModule } from '../../auth-ui/auth-ui.module';
 import { Step1Page } from './step1.page';
 
-const routes: Routes = [
-  {
-    path: '',
-    component: Step1Page
-  }
-];
-
 @NgModule({
-  imports: [
-    CommonModule,
-    FormsModule,
-    IonicModule,
-    RouterModule.forChild(routes),
-    ReactiveFormsModule
-  ],
+  imports: [AuthUiModule, RouterModule.forChild([{ path: '', component: Step1Page }])],
   declarations: [Step1Page]
 })
 export class Step1PageModule {}

@@ -656,7 +656,7 @@ export class MembersPage implements OnInit {
           // reach the clinic-add page until they create one. PAs are exempt —
           // they work under a doctor whose clinic setup is a separate concern.
           if (data !== "PA" && !this.hasClinics && !this.router.url.includes('/doctor/clinic')) {
-            this.router.navigate(['/members/doctor/clinic/add']);
+            this.router.navigate(['/signup/clinic']);
           }
           const permissions = await this.checkPermissions(this.user.PAId);
           if (permissions) {

@@ -17,6 +17,10 @@ const routes: Routes = [
         path: 'step1',
         loadChildren: () => import('./step1/step1.module').then(m => m.Step1PageModule)
       },
+      {
+        path: 'clinic',
+        loadChildren: () => import('./clinic/first-clinic.module').then(m => m.FirstClinicPageModule)
+      },
     ]
   }
 ];
