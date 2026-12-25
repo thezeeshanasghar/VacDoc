@@ -477,6 +477,7 @@ import { ClinicService } from "../services/clinic.service";
 import { ToastService } from "../shared/toast.service";
 import { DoctorService } from "src/app/services/doctor.service";
 import { PaService } from "src/app/services/pa.service";
+import { PaTodoCountService } from 'src/app/services/pa-todo-count.service';
 import { ManagerService } from "src/app/services/manager.service";
 import { ChildService } from "src/app/services/child.service";
 import { BookingService } from "src/app/services/booking.service";
@@ -527,6 +528,7 @@ export class MembersPage implements OnInit {
 
   constructor(
     private router: Router,
+    private paTodoCount: PaTodoCountService,
     private push: PushService,
     public loadingController: LoadingController,
     private storage: Storage,
@@ -1024,12 +1026,7 @@ export class MembersPage implements OnInit {
     );
   }
 
-  // Topbar clipboard badge count (spec: reflect assignments still needing PA attention,
-  // not a lifetime total) — same active/actionable filter assignments.page.ts's own
-  // stage() logic implies (new/given/invoiced only), and pa-assignment-tracking.page.ts's
-  // "Active" status. GetByPA itself now also returns pendingHandover/completed rows
-  // (kept visible until doctor cash-confirms), so this filter is what keeps the badge
-  // meaning "still needs your action" rather than "still visible in the list".
+  // Topbar clipboard badge: the To do count of the Assignments page (PA_ASSIGNMENTS_THREE_TABS_SPEC.md §7).
   refreshPaAssignmentCount() {
     if (this.isManagerUser) {
       // Manager has no assignments "of their own" — count active assignments across
@@ -1045,14 +1042,7 @@ export class MembersPage implements OnInit {
       });
       return;
     }
-    this.paService.getAssignments(Number(this.user.PAId)).subscribe(res => {
-      if (res && res.IsSuccess) {
-        this.paAssignmentCount = (res.ResponseData || []).filter((a: any) =>
-          !a.IsCompleted && !a.IsCancelled &&
-          a.AssignmentStatus !== 'Completed' && a.AssignmentStatus !== 'PendingHandover'
-        ).length;
-      }
-    });
+    this.paTodoCount.get().then(n => { if (n !== null) { this.paAssignmentCount = n; } });
   }
 
   ionViewWillEnter() {

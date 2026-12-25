@@ -6,7 +6,8 @@ import { ScheduleService } from 'src/app/services/schedule.service';
 import { StockService } from 'src/app/services/stock.service';
 import { ToastService } from 'src/app/shared/toast.service';
 import { environment } from 'src/environments/environment';
-import { addDays, dayOf, diffDays, formatDay, parseDay, parseInstant, today as todayDay, weekdayOf } from 'src/app/shared/time';
+import { diffDays, formatDay, parseDay, parseInstant, today as todayDay, weekdayOf } from 'src/app/shared/time';
+import { buildRows, dayKeyOf, handoverTotal, PaRow, PaTab } from 'src/app/shared/pa-tabs';
 
 @Component({
   selector: 'app-assignments',
@@ -17,12 +18,12 @@ export class AssignmentsPage {
   assignments: any[] = [];
   pendingDirectSales: any[] = [];
   completedDirectSales: any[] = [];
-  // "Invoice" reconciliation rows with no matching PAAssignment in this response —
-  // see orphan-invoice note on loadAll(). Rare, but real money the PA is accountable for.
-  orphanInvoiceRows: any[] = [];
+  private reconRows: any[] = [];
+  // Every row of the page (assignments, sales, unlinked invoices), sorted, each in exactly one tab. See shared/pa-tabs.ts.
+  rows: PaRow[] = [];
   loading: boolean = false;
   paId: number = null;
-  dueFilter: 'today' | 'others' = 'today';
+  tab: PaTab = 'todo';
 
   // Cached at loadAll() time — needed on every money-moving call (record-payment-mode,
   // mark-payment-collected) now that those endpoints require caller identity.
@@ -75,23 +76,19 @@ export class AssignmentsPage {
         this.stockService.getCompletedDirectSalesForPa(paId).toPromise(),
       ]);
 
-      this.assignments = this.sortByUrgency((assignRes && assignRes.IsSuccess) ? (assignRes.ResponseData || []) : []);
+      this.assignments = (assignRes && assignRes.IsSuccess) ? (assignRes.ResponseData || []) : [];
 
       if (reconRes && reconRes.IsSuccess && reconRes.ResponseData) {
         this.totalPayable = reconRes.ResponseData.TotalPending || 0;
-        const coveredInvoiceIds = new Set(
-          this.assignments.filter(a => a.InvoiceSubmissionId).map(a => a.InvoiceSubmissionId)
-        );
-        this.orphanInvoiceRows = (reconRes.ResponseData.Rows || []).filter((r: any) =>
-          r.RowType === 'Invoice' && r.InvoiceSubmissionId && !coveredInvoiceIds.has(r.InvoiceSubmissionId)
-        );
+        this.reconRows = reconRes.ResponseData.Rows || [];
       } else {
         this.totalPayable = 0;
-        this.orphanInvoiceRows = [];
+        this.reconRows = [];
       }
 
       this.pendingDirectSales = (pendingDsRes && pendingDsRes.IsSuccess) ? (pendingDsRes.ResponseData || []) : [];
       this.completedDirectSales = (completedDsRes && completedDsRes.IsSuccess) ? (completedDsRes.ResponseData || []) : [];
+      this.rebuild();
     } catch (e) {
       this.toastService.create('Failed to load assignments', 'danger');
     } finally {
@@ -99,34 +96,21 @@ export class AssignmentsPage {
     }
   }
 
-  // Step 1: record payment mode, or Step 2: mark done — depending on sale state
-  async confirmDirectSaleAction(sale: any) {
-    if (!sale.IsPaymentCollected) {
-      await this.confirmRecordDirectSalePayment(sale);
-    } else {
-      await this.confirmMarkDirectSaleDone(sale);
-    }
+  private rebuild() {
+    this.rows = buildRows({ assignments: this.assignments, recon: this.reconRows,
+      pendingSales: this.pendingDirectSales, doneSales: this.completedDirectSales }, this.paId);
   }
 
-  async confirmRecordDirectSalePayment(sale: any) {
-    const alert = await this.alertController.create({
-      header: 'Record Payment Mode',
-      message: 'Select how the client paid for this sale.',
-      inputs: [
-        { type: 'radio', label: 'Cash', value: 'Cash', checked: true },
-        { type: 'radio', label: 'Online', value: 'Online' },
-      ],
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Confirm',
-          handler: (selectedMode: string) => {
-            this.recordDirectSalePayment(sale, selectedMode || 'Cash');
-          }
-        }
-      ]
-    });
-    await alert.present();
+  // Bottom sheet for the yes/no and Cash/Online questions (mock).
+  ask: { title: string, text: string, buttons: { text: string, run: () => void }[] } = null;
+
+  answer(b: { run: () => void }) { this.ask = null; b.run(); }
+
+  confirmRecordDirectSalePayment(sale: any) {
+    this.ask = {
+      title: 'How did they pay?', text: (sale.ClientName || 'Client') + ' · ' + this.rs(sale.Amount),
+      buttons: ['Cash', 'Online'].map(mode => ({ text: mode, run: () => { this.recordDirectSalePayment(sale, mode); } }))
+    };
   }
 
   private async recordDirectSalePayment(sale: any, mode: string) {
@@ -138,7 +122,8 @@ export class AssignmentsPage {
         if (res && res.IsSuccess) {
           sale.IsPaymentCollected = true;
           sale.PaymentMode = mode;
-          this.toastService.create('Payment recorded. Tap again to mark as done.');
+          this.rebuild();
+          this.toastService.create('Payment recorded. Now mark it done.');
         } else {
           this.toastService.create((res && res.Message) || 'Failed to record payment', 'danger');
         }
@@ -150,21 +135,11 @@ export class AssignmentsPage {
     );
   }
 
-  async confirmMarkDirectSaleDone(sale: any) {
-    const alert = await this.alertController.create({
-      header: 'Mark as Done',
-      message: `Mark this sale (${sale.PaymentMode}) as handed off to the doctor?`,
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Mark Done',
-          handler: () => {
-            this.markDirectSaleDone(sale);
-          }
-        }
-      ]
-    });
-    await alert.present();
+  confirmMarkDirectSaleDone(sale: any) {
+    this.ask = {
+      title: 'Mark as done?', text: (sale.ClientName || 'Client') + ' · ' + this.rs(sale.Amount) + '. This moves to Handover for the doctor to confirm.',
+      buttons: [{ text: 'Yes, mark done', run: () => { this.markDirectSaleDone(sale); } }]
+    };
   }
 
   private async markDirectSaleDone(sale: any) {
@@ -175,7 +150,7 @@ export class AssignmentsPage {
         loading.dismiss();
         if (res && res.IsSuccess) {
           this.pendingDirectSales = this.pendingDirectSales.filter(s => s.SaleBillNo !== sale.SaleBillNo);
-          this.toastService.create('Marked as done.');
+          this.toastService.create('Moved to Handover. Waiting for the doctor.');
           if (this.paId) { this.loadAll(this.paId); }
         } else {
           this.toastService.create((res && res.Message) || 'Failed to update', 'danger');
@@ -186,31 +161,6 @@ export class AssignmentsPage {
         this.toastService.create('Failed to update', 'danger');
       }
     );
-  }
-
-  // Mock's list-caption promises "Sorted by urgency — overdue first, then today, then
-  // upcoming" but GetByPA returns rows in raw DB order — sort here using the same
-  // urgency() the pill itself renders with, so order and pill never disagree. Within each
-  // urgency group, newest-assigned-first (AssignedAt descending) — the most recently
-  // handed-off task should surface at the top of its group, not get buried under older
-  // ones sorted by target date.
-  // pendingHandover/completed-stage cards rank above everything else — they're unconfirmed
-  // cash still with the PA (see isPastDueStage's comment), which is more urgent than any
-  // TargetDate-based ranking their stale date would otherwise produce.
-  private sortByUrgency(list: any[]): any[] {
-    // 'none' (no TargetDate) ranks with 'today' — an undated assignment is open work now.
-    const rank = { overdue: 1, today: 2, none: 2, upcoming: 3 };
-    return [...list].sort((a, b) => {
-      const rankA = this.isPastDueStage(a) ? 0 : rank[this.urgency(a)];
-      const rankB = this.isPastDueStage(b) ? 0 : rank[this.urgency(b)];
-      const rankDiff = rankA - rankB;
-      if (rankDiff !== 0) { return rankDiff; }
-      // Scheduled visits of the same day follow the route order.
-      if (a.IsScheduledVisit && b.IsScheduledVisit && a.StopNumber && b.StopNumber
-          && this.dayKeyOf(a.TargetDate) === this.dayKeyOf(b.TargetDate)) { return a.StopNumber - b.StopNumber; }
-      const tb = parseInstant(b.AssignedAt); const ta = parseInstant(a.AssignedAt);
-      return (tb ? tb.getTime() : 0) - (ta ? ta.getTime() : 0);
-    });
   }
 
   // Matches PaAssignmentTrackingPage's urgency() so overdue/today/upcoming read the same
@@ -239,56 +189,9 @@ export class AssignmentsPage {
     return 'new';
   }
 
-  // Cards past "invoiced" stop being about due-dates — their due-pill is replaced by the
-  // stage pill (see template). But GetByPA only ever returns a pendingHandover/completed
-  // card while IsCashConfirmedByDoctor is still false (the backend filter drops it the
-  // instant the doctor confirms) — so every card that reaches this stage is, by
-  // definition, money still sitting with the PA that the doctor hasn't taken yet. That's
-  // urgent, not "done" — it belongs in Today (never Upcoming, and never date-gated out of
-  // Today) until it disappears from the list entirely on cash confirmation. Previously
-  // these were excluded from Today/Upcoming and only visible under "All", which buried an
-  // unconfirmed handover exactly when it needed to stay visible (real bug, fixed 2026-08-26).
-  isPastDueStage(a: any): boolean {
-    const s = this.stage(a);
-    return s === 'pendingHandover' || s === 'completed';
-  }
-
-  // An assignment that's had a dose given/invoiced but still has unpaid schedules needs
-  // action right now, regardless of its TargetDate — a PA (or the doctor) still has to
-  // record payment mode. Reuses hasUnpaidSchedules' own PaymentCollectorPaId scoping.
-  needsPaymentAction(a: any): boolean {
-    return this.isPastDueStage(a) ? false : this.hasUnpaidSchedules(a);
-  }
-
-  // Two tabs. Today = assigned today (PKT), targeted for today, or overdue.
-  // Others = future-dated work and anything else still on the list,
-  // anything whose cash handover the doctor hasn't confirmed yet. Confirmed rows are
-  // dropped by the API, so nothing lingers once the doctor confirms.
   private todayKey(): string { return todayDay(); }
 
-  // Accepts 'yyyy-MM-dd' (direct sales) or a full timestamp.
-  private dayKeyOf(d: string): string {
-    if (!d) { return ''; }
-    // A value with a zone is an instant (AssignedAt); a bare one is a calendar day.
-    return /Z$|[+-]\d\d:?\d\d$/.test(d) && d.length > 10 ? dayOf(d) : parseDay(d);
-  }
-
-  // Overdue work stays in Today until it is done or moved: an assignment whose target date
-  // has passed and still on the list (not cash-confirmed) is still the PA's job. Only future-dated
-  // ones wait in Others.
-  private isTodayBucket(a: any): boolean {
-    const t = this.todayKey();
-    // The PA moved it to a later day (family asked): it waits in Others (spec §4.1).
-    if (a.MovedByPa && a.TargetDate && this.dayKeyOf(a.TargetDate) > t) { return false; }
-    // Scheduled visits are bucketed by their visit date only: assigning one days ahead must not
-    // put it in Today (AssignedAt would). Unpaid cash with the PA still stays visible in Today.
-    if (a.IsScheduledVisit) {
-      if (!a.TargetDate || this.dayKeyOf(a.TargetDate) === t) { return true; }
-      return this.urgency(a) === 'overdue' || this.isPastDueStage(a);
-    }
-    if (this.dayKeyOf(a.AssignedAt) === t || this.dayKeyOf(a.TargetDate) === t) { return true; }
-    return this.urgency(a) === 'overdue';
-  }
+  private dayKeyOf(d: string): string { return dayKeyOf(d); }
 
   // "#3 · 11:00 to 12:00 · G-11/3" for a scheduled visit; empty for at-clinic work.
   visitChip(a: any): string {
@@ -338,12 +241,10 @@ export class AssignmentsPage {
       await alert.present();
       return;
     }
-    const confirm = await this.alertController.create({
-      header: 'Visit completed',
-      message: 'Finish the visit for ' + a.Name + '? The cash moves to Pending Handover for the doctor to confirm.',
-      buttons: [{ text: 'Back', role: 'cancel' }, { text: 'Visit completed', handler: () => { this.completeVisit(a); } }]
-    });
-    await confirm.present();
+    this.ask = {
+      title: 'Visit completed?', text: 'Finish the visit for ' + a.Name + '? The money moves to Handover for the doctor to confirm.',
+      buttons: [{ text: 'Visit completed', run: () => { this.completeVisit(a); } }]
+    };
   }
 
   completeVisit(a: any) {
@@ -357,53 +258,73 @@ export class AssignmentsPage {
     );
   }
 
-  private isTodayExtra(x: any, dateField: string): boolean {
-    return this.dayKeyOf(x[dateField]) === this.todayKey();
+  get hasAnyRows(): boolean { return this.rows.length > 0; }
+
+  // ── Tabs ────────────────────────────────────────────────────────────────────
+  setTab(t: PaTab) { this.rebuild(); this.tab = t; }
+  tabCount(t: PaTab): number { return this.rows.filter(r => r.tab === t).length; }
+  get overdueCount(): number {
+    return this.rows.filter(r => r.tab === 'todo' && r.kind === 'assignment' && this.urgency(r.data) === 'overdue').length;
   }
-
-  get todayDirectSales(): any[] { return this.pendingDirectSales.filter(s => this.isTodayExtra(s, 'Date')); }
-  get otherDirectSales(): any[] { return this.pendingDirectSales.filter(s => !this.isTodayExtra(s, 'Date')); }
-  get todayCompletedSales(): any[] { return this.completedDirectSales.filter(s => this.isTodayExtra(s, 'Date')); }
-  get otherCompletedSales(): any[] { return this.completedDirectSales.filter(s => !this.isTodayExtra(s, 'Date')); }
-  get todayOrphans(): any[] { return this.orphanInvoiceRows.filter(r => this.isTodayExtra(r, 'Date')); }
-  get otherOrphans(): any[] { return this.orphanInvoiceRows.filter(r => !this.isTodayExtra(r, 'Date')); }
-
-  dueFilterCount(filter: 'today' | 'others'): number {
-    if (filter === 'today') {
-      return this.assignments.filter(a => this.isTodayBucket(a)).length
-        + this.todayDirectSales.length + this.todayCompletedSales.length + this.todayOrphans.length;
-    }
-    return this.assignments.filter(a => !this.isTodayBucket(a)).length
-      + this.otherDirectSales.length + this.otherCompletedSales.length + this.otherOrphans.length;
+  get handoverSum(): number { return handoverTotal(this.rows); }
+  get nextDate(): string {
+    const next = this.rows.find(r => r.tab === 'upcoming');
+    return next ? formatDay(next.data.TargetDate, 'd MMM') : '';
   }
+  rs(n: number): string { return 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-US'); }
+  trackRow(_: number, r: PaRow): string { return r.key; }
 
-  get hasAnyRows(): boolean {
-    return this.assignments.length + this.pendingDirectSales.length + this.completedDirectSales.length + this.orphanInvoiceRows.length > 0;
-  }
-
-  setDueFilter(filter: 'today' | 'others') {
-    this.dueFilter = filter;
-  }
-
-  // Future-dated scheduled visits wait in Others (spec §53), so a fresh one was invisible on
-  // Today. List those assigned in the last 48 h above Today; tapping opens Others.
-  get newLaterVisits(): any[] {
+  // Upcoming jobs given to this PA in the last 48 h: one line on To do; tapping opens Upcoming.
+  get newLater(): any[] {
     const cutoff = Date.now() - 48 * 3600 * 1000;
-    const t = this.todayKey();
-    return this.assignments.filter(a => {
-      if (!a.IsScheduledVisit || !a.TargetDate || this.dayKeyOf(a.TargetDate) <= t || this.isTodayBucket(a)) { return false; }
-      const at = parseInstant(a.AssignedAt);
+    return this.rows.filter(r => {
+      const at = r.tab === 'upcoming' && parseInstant(r.data.AssignedAt);
       return !!at && at.getTime() >= cutoff;
-    });
+    }).map(r => r.data);
+  }
+  get newLaterLine(): string {
+    const list = this.newLater;
+    const names = list.slice(0, 2).map(a => String(a.Name || '').trim().split(/\s+/)[0] + ', ' + formatDay(a.TargetDate, 'EEE d MMM'));
+    return names.join(' · ') + (list.length > 2 ? ' · +' + (list.length - 2) + ' more' : '');
   }
 
-  newVisitDoses(a: any): string {
+  // ── Card text ───────────────────────────────────────────────────────────────
+  rowName(r: PaRow): string {
+    return (r.kind === 'assignment' ? r.data.Name : (r.kind === 'sale' ? r.data.ClientName : r.data.PatientName)) || (r.kind === 'sale' ? 'Client' : 'Patient');
+  }
+  rowSub(r: PaRow): string {
+    if (r.kind === 'sale') { return 'Direct sale · ' + formatDay(r.data.Date, 'd MMM'); }
+    if (r.kind === 'invoice') { return 'Invoice · ' + formatDay(r.data.Date, 'd MMM'); }
+    return this.doseNames(r.data) || 'No vaccines listed';
+  }
+  initial(r: PaRow): string { return r.kind === 'assignment' ? this.rowName(r).trim().charAt(0).toUpperCase() : 'Rs'; }
+  sinceText(r: PaRow): string {
+    return r.sinceLabel + ' ' + (r.waitDays === 0 ? 'today'
+      : formatDay(r.since, 'd MMM') + ' · ' + r.waitDays + (r.waitDays === 1 ? ' day' : ' days'));
+  }
+  overdueDays(a: any): string {
+    const n = diffDays(this.todayKey(), this.dayKeyOf(a.TargetDate));
+    return n + (n === 1 ? ' day' : ' days');
+  }
+  // Given names, only when some doses are still to give.
+  partGiven(a: any): string {
+    const n = this.givenCount(a);
+    if (!n || n === (a.Schedules || []).length) { return ''; }
+    return a.Schedules.filter((s: any) => s.IsDone).map((s: any) => s.DoseName).join(', ');
+  }
+  collectedText(r: PaRow): string {
+    return this.rs(r.amount) + ' collected' + (r.partial ? ' (vaccines only)' : '') + '. '
+      + (r.kind === 'assignment' && r.data.IsScheduledVisit ? 'Finish the visit to hand it over.' : 'Hand it over.');
+  }
+  collectedAction(r: PaRow) {
+    if (r.kind === 'sale') { this.confirmMarkDirectSaleDone(r.data); return; }
+    if (r.data.IsScheduledVisit) { this.promptCompleteVisit(r.data); return; }
+    this.promptMarkDone(r.data);
+  }
+
+  private doseNames(a: any): string {
     const names = (a.Schedules || []).map(function(s: any) { return s.DoseName; }).filter(function(n: any) { return !!n; });
     return names.join(', ');
-  }
-
-  newVisitWhen(a: any): string {
-    return formatDay(a.TargetDate, 'EEE dd MMM') + (a.WindowStart ? ' · ' + a.WindowStart : '');
   }
 
   // ── Search + given-date filter ──────────────────────────────────────────────
@@ -423,7 +344,7 @@ export class AssignmentsPage {
   get givenDayKeys(): Set<string> {
     const keys = new Set<string>();
     this.assignments.forEach(a => this.assignmentGivenKeys(a).forEach(k => keys.add(k)));
-    [].concat(this.pendingDirectSales, this.completedDirectSales, this.orphanInvoiceRows)
+    this.rows.filter(r => r.kind !== 'assignment').map(r => r.data)
       .forEach((r: any) => { if (r.Date) { keys.add(this.dayKeyOf(r.Date)); } });
     return keys;
   }
@@ -437,31 +358,14 @@ export class AssignmentsPage {
     return !this.dateKey || keys.indexOf(this.dateKey) !== -1;
   }
 
-  private rowMatches(r: any, nameField: string): boolean {
-    return this.textMatch(r[nameField]) && this.dateMatch(r.Date ? [this.dayKeyOf(r.Date)] : []);
-  }
-
   get filtersActive(): boolean { return !!this.searchText.trim() || !!this.dateKey; }
 
-  get filteredAssignments(): any[] {
-    return this.assignments.filter(a => this.filtersActive || (this.dueFilter === 'today') === this.isTodayBucket(a))
-      .filter(a => this.textMatch(a.Name, a.FatherName) && this.dateMatch(this.assignmentGivenKeys(a)));
-  }
-
-  // While searching / date-filtering, results span both tabs so an enabled date never
-  // lands on an empty list; the tab split applies only when no filter is set.
-  private tabRows(today: any[], others: any[]): any[] {
-    return this.filtersActive ? today.concat(others) : (this.dueFilter === 'today' ? today : others);
-  }
-
-  get visibleDirectSales(): any[] {
-    return this.tabRows(this.todayDirectSales, this.otherDirectSales).filter(r => this.rowMatches(r, 'ClientName'));
-  }
-  get visibleCompletedSales(): any[] {
-    return this.tabRows(this.todayCompletedSales, this.otherCompletedSales).filter(r => this.rowMatches(r, 'ClientName'));
-  }
-  get visibleOrphans(): any[] {
-    return this.tabRows(this.todayOrphans, this.otherOrphans).filter(r => this.rowMatches(r, 'PatientName'));
+  // While searching / date-filtering, results span all tabs so an enabled date never lands on an empty list.
+  get visibleRows(): PaRow[] {
+    if (!this.filtersActive) { return this.rows.filter(r => r.tab === this.tab); }
+    return this.rows.filter(r => r.kind === 'assignment'
+      ? this.textMatch(r.data.Name, r.data.FatherName) && this.dateMatch(this.assignmentGivenKeys(r.data))
+      : this.textMatch(this.rowName(r)) && this.dateMatch(r.data.Date ? [this.dayKeyOf(r.data.Date)] : []));
   }
 
   toggleCal() {
@@ -518,10 +422,6 @@ export class AssignmentsPage {
   }
 
   formatTargetDate(dateStr: string): string { return formatDay(dateStr, 'dd MMM'); }
-
-  isBulkGroup(a: any): boolean {
-    return Array.isArray(a.Schedules) && a.Schedules.filter(function(s: any) { return s.IsDone; }).length >= 2;
-  }
 
   givenCount(a: any): number {
     return (a.Schedules || []).filter(function(s: any) { return s.IsDone; }).length;
@@ -590,15 +490,11 @@ export class AssignmentsPage {
       return;
     }
 
-    const confirm = await this.alertController.create({
-      header: 'Mark as Done',
-      message: 'Mark assignment for ' + a.Name + ' as done? This will move it to Pending Cash Handover for the doctor to confirm.',
-      buttons: [
-        { text: 'Back', role: 'cancel' },
-        { text: 'Mark Done', handler: () => { this.doMarkAssignmentDone(a.AssignmentId); } }
-      ]
-    });
-    await confirm.present();
+    const row = this.rows.find(r => r.kind === 'assignment' && r.data === a);
+    this.ask = {
+      title: 'Mark as done?', text: a.Name + (row && row.amount ? ' · ' + this.rs(row.amount) : '') + '. This moves to Handover for the doctor to confirm.',
+      buttons: [{ text: 'Yes, mark done', run: () => { this.doMarkAssignmentDone(a.AssignmentId); } }]
+    };
   }
 
   private async doMarkAssignmentDone(assignmentId: number) {
@@ -608,7 +504,7 @@ export class AssignmentsPage {
       res => {
         loading.dismiss();
         if (res && res.IsSuccess) {
-          this.toastService.create('Marked as done — pending cash handover', 'success');
+          this.toastService.create('Moved to Handover. Waiting for the doctor.', 'success');
           if (this.paId) { this.loadAll(this.paId); }
         } else {
           this.toastService.create((res && res.Message) || 'Mark done failed', 'danger');
@@ -820,7 +716,7 @@ export class AssignmentsPage {
         if (res && res.IsSuccess) {
           this.toastService.create('Sent to the doctor for approval', 'success');
           const row = this.assignments.find(a => a.AssignmentId === assignmentId);
-          if (row) { row.RefusalPending = true; }
+          if (row) { row.RefusalPending = true; this.rebuild(); }
         } else {
           this.toastService.create((res && res.Message) || 'Failed to send', 'danger');
         }
@@ -840,6 +736,7 @@ export class AssignmentsPage {
           this.cancelSheet = null;
           this.toastService.create('Visit cancelled. The doctor is told.', 'success');
           this.assignments = this.assignments.filter(a => a.AssignmentId !== assignmentId);
+          this.rebuild();
         } else {
           this.toastService.create((res && res.Message) || 'Failed to cancel', 'danger');
         }

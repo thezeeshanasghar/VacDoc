@@ -10,6 +10,7 @@ import { Router } from '@angular/router';
 import { Plugins } from '@capacitor/core';
 import { DashboardService } from "src/app/services/dashboard.service";
 import { PaService } from "src/app/services/pa.service";
+import { PaTodoCountService } from 'src/app/services/pa-todo-count.service';
 import { ManagerService } from "src/app/services/manager.service";
 import { ChildService } from "src/app/services/child.service";
 import { PaymentProofService } from "src/app/services/payment-proof.service";
@@ -73,6 +74,7 @@ export class DashboardPage implements OnInit {
     private routerOutlet: IonRouterOutlet,
     private router: Router,
     private paService: PaService,
+    private paTodoCount: PaTodoCountService,
     private managerService: ManagerService,
     private childService: ChildService,
     private proofService: PaymentProofService
@@ -175,11 +177,7 @@ export class DashboardPage implements OnInit {
         const doctorProfile = await this.storage.get(environment.DOCTOR);
         const doctorAllowsColdChain = !!(doctorProfile && doctorProfile.AllowColdChain);
         this.showColdChain = doctorAllowsColdChain && !!(perm && perm.ColdChainEntry);
-        this.paService.getAssignments(Number(this.user.PAId)).subscribe(res => {
-          if (res && res.IsSuccess) {
-            this.assignmentCount = (res.ResponseData || []).length;
-          }
-        });
+        this.paTodoCount.get().then(n => { if (n !== null) { this.assignmentCount = n; } });
       } catch (e) {
         this.showPatients = this.showAlerts = this.showAnalytics =
           this.showSchedule = this.showClinics = this.showStock =

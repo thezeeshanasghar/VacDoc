@@ -1,131 +1,92 @@
-// ── Child gender card borders ─────────────────────────────────────────────────
-.girl {
-  border-left: 4px solid #E91E9A !important;
-  box-shadow: 0 2px 12px rgba(233, 30, 154, 0.12) !important;
+// Look locked to pa_assignments_three_tabs_mock.html (PA_ASSIGNMENTS_THREE_TABS_SPEC.md D3).
+$ink: #12262B;
+$mut: #566A70;
+$amb: #FFF1D6;
+$ambi: #7A4A00;
+
+@mixin tap { border: 0; font: inherit; cursor: pointer; &:focus-visible { outline: 3px solid var(--vac-gold-soft); outline-offset: 2px; } }
+
+.pa, .ask {
+  color: $ink; font-size: 16px; line-height: 1.5;
+  * { box-sizing: border-box; min-width: 0; }
+  button { @include tap; color: inherit; }
+}
+.pa { display: flex; flex-direction: column; gap: 12px; max-width: 640px; margin: 0 auto; }
+.m { color: $mut; font-size: 13px; }
+
+.c {
+  background: #fff; border-radius: 12px; border-left: 4px solid var(--vac-blue); padding: 0 0 12px;
+  box-shadow: 0 1px 3px rgba(12, 54, 70, .09); overflow: hidden;
+  &.g { border-left-color: #E91E9A; }
+  &.s { border-left-color: var(--vac-gold); }
+  &.pay { padding: 12px 14px; b { display: block; font-size: 22px; } }
 }
 
-.boy {
-  border-left: 4px solid var(--vac-blue) !important;
-  box-shadow: 0 2px 12px rgba(17, 120, 169, 0.12) !important;
+.tabs {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 4px;
+  border-radius: 10px; background: #fff; border: 1px solid var(--vac-border);
+  button { background: none; border-radius: 8px; padding: 7px 2px; min-height: 54px; font-size: 14px; font-weight: 600; line-height: 1.3; }
+  small { display: block; font-size: 12px; font-weight: 500; color: $mut; min-height: 16px; white-space: nowrap; }
+  [aria-selected=true] { background: var(--vac-blue-tint); box-shadow: 0 1px 4px rgba(12, 54, 70, .2); }
+  .money, .money[aria-selected=true] { background: $amb; color: $ambi; small { color: $ambi; } }
+  .money[aria-selected=true] { box-shadow: 0 0 0 2px var(--vac-warn); }
 }
 
-// ── Compact card header bar ───────────────────────────────────────────────────
-.icons {
-  background: linear-gradient(135deg, var(--vac-petrol-dark) 0%, var(--vac-petrol) 100%);
-  border-radius: 12px 12px 0 0;
-  padding: 6px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.find {
+  display: flex; gap: 8px;
+  input, .find-date { background: #fff; border: 1px solid var(--vac-border-strong); border-radius: 8px; min-height: 44px; }
+  input { flex: 1; font: inherit; font-size: 16px; color: $ink; padding: 9px 12px; -webkit-appearance: none; }
+  .find-date { display: flex; align-items: center; gap: 5px; padding: 0 12px; font-size: 14px; color: $mut; white-space: nowrap; &.on { font-weight: 700; color: $ink; } }
 }
 
-.icons-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
+.new {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left;
+  border-radius: 14px; padding: 10px 14px; min-height: 48px; font-size: 13px;
+  b { font-size: 14px; }
 }
+.pa .new { background: #FFF6E0; color: $ambi; font-size: 13px; }
+.note { margin: 0; font-size: 14px; color: $mut; }
 
-.icons-thumb {
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
+.hd {
+  display: flex; gap: 10px; align-items: center; padding: 9px 12px; color: #fff;
+  background: linear-gradient(135deg, var(--vac-petrol-dark), var(--vac-petrol));
+  .m { color: #C9DCE3; font-weight: 400; }
+}
+.av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 600; background: #DCEBFF; color: #174EA6; }
+.g .av { background: #FBE3EC; color: #9B1F4E; }
+.s .av { background: var(--vac-gold-soft); color: #5C4710; }
+.nm { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+.amt { font-weight: 700; white-space: nowrap; }
 
-  ion-img {
-    border-radius: 50%;
-    border: 2px solid rgba(255,255,255,0.45);
-    width: 34px;
-    height: 34px;
-  }
+.in { padding: 0 12px; > .m, .who { margin-top: 8px; } }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.p {
+  font-size: 13px; padding: 2px 9px; border-radius: 12px; background: #E6ECEE; color: #33474D;
+  &.r { background: #FDE4E1; color: #A3261A; }
+  &.a { background: $amb; color: $ambi; }
+  &.b { background: #DCEBFF; color: #174EA6; }
+  &.n { background: #DDF3E4; color: #1B6B3A; }
 }
+.who { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pa .wa { width: 44px; height: 44px; margin: -6px 0; border-radius: 50%; background: #E6ECEE; color: #1B6B3A; font-size: 20px; flex: none; display: grid; place-items: center; }
+.guide { margin-top: 10px; background: #F3F6F7; border-radius: 10px; padding: 10px; font-size: 13px; color: $mut; white-space: pre-line; b { display: block; color: $ink; } }
 
-.icons-name {
-  font-size: 15px;
-  font-weight: 700;
-  color: #ffffff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.acts {
+  display: flex; gap: 8px; margin-top: 12px;
+  button { flex: 1; min-height: 44px; border-radius: 6px; background: var(--vac-blue); color: #fff; font-size: 14px; font-weight: 600; padding: 0 10px; }
+  .o { background: #fff; color: #0B6E7F; box-shadow: inset 0 0 0 1px #9AAEB3; }
+  .x { background: #fff; color: #A3261A; box-shadow: inset 0 0 0 1px #E0A9A3; }
+  + .acts { margin-top: 8px; }
 }
+.pa .acts button:not(.o):not(.x), .ask .acts button:not(.o) { color: #fff; }
+.pa .acts .o, .ask .acts .o { color: #0B6E7F; }
+.pa .acts .x { color: #A3261A; }
 
-.icons-right {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  flex-shrink: 0;
+.strip {
+  background: $amb; color: $ambi; border-radius: 10px; padding: 11px; margin-top: 12px; font-size: 14px; font-weight: 600;
+  button { display: block; width: 100%; margin-top: 8px; min-height: 46px; border-radius: 6px; background: $ambi; font-weight: 600; }
 }
-
-.iconchild {
-  font-size: 22px;
-  color: #ffffff !important;
-  cursor: pointer;
-  transition: transform 0.15s ease;
-
-  &:active { transform: scale(0.92); }
-}
-
-// ── Complete icon override ────────────────────────────────────────────────────
-.complete-icon {
-  font-size: 36px;
-  color: #A5D6A7 !important;
-}
-
-// ── Cancel icon ───────────────────────────────────────────────────────────────
-.cancel-icon {
-  font-size: 36px;
-  color: #EF9A9A !important;
-}
-
-// ── Sequential card actions (Mark Done → Mark Completed, Cancel visit) ───────
-.step-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-// ── New for you · visit later (future scheduled visits assigned in last 48 h) ──
-.new-later {
-  margin: 10px 12px 0;
-  background: #fff7e8;
-  border: 1px solid #f0d49c;
-  border-radius: 8px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.new-later-title {
-  font-weight: 800;
-  color: #8a5a0d;
-  font-size: 12px;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-.new-later-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  background: #fff;
-  border: 1px solid #f0e0bd;
-  border-radius: 6px;
-  padding: 8px 10px;
-  cursor: pointer;
-  b { font-weight: 800; }
-}
-.new-later-who { min-width: 0; }
-.new-later-sub { color: #6b7b80; font-size: 12px; }
-.new-later-chip {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: #e5f0f3;
-  color: #14576a;
-  white-space: nowrap;
-}
+.pa .strip button { color: #fff; }
 
 // ── Empty state ───────────────────────────────────────────────────────────────
 .empty-state {
@@ -143,378 +104,6 @@
     font-size: 15px;
     margin: 0;
   }
-}
-
-// ── Due Today / Upcoming / All segmented filter ──────────────────────────────
-.seg-toggle {
-  display: flex;
-  background: var(--vac-surface);
-  border: 1px solid var(--vac-border);
-  border-radius: 10px;
-  padding: 3px;
-  gap: 2px;
-  margin-bottom: 12px;
-}
-
-.seg-btn {
-  flex: 1;
-  text-align: center;
-  padding: 7px 4px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--vac-ink-3);
-  border-radius: 8px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  white-space: nowrap;
-  transition: transform 0.1s ease;
-
-  &:active { transform: scale(0.97); }
-
-  .seg-count {
-    font-size: 10px;
-    font-weight: 800;
-    background: var(--vac-hairline);
-    color: var(--vac-ink-3);
-    padding: 1px 6px;
-    border-radius: 20px;
-  }
-
-  &.active {
-    background: #ffffff;
-    box-shadow: 0 1px 4px rgba(12,54,70,0.14);
-
-    &.tone-warn   { color: var(--vac-warn); .seg-count { background: var(--vac-warn-tint); color: var(--vac-warn); } }
-    &.tone-blue   { color: var(--vac-blue); .seg-count { background: var(--vac-blue-tint); color: var(--vac-blue); } }
-    &.tone-petrol { color: var(--vac-petrol); .seg-count { background: var(--vac-blue-tint); color: var(--vac-petrol); } }
-  }
-}
-
-// ── Target date urgency pill ─────────────────────────────────────────────────
-.due-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border-radius: 20px;
-  font-size: 11.5px;
-  font-weight: 700;
-  margin: 4px 0 6px;
-
-  &.due-overdue  { background: var(--vac-red-tint); color: var(--vac-red); }
-  &.due-today    { background: var(--vac-warn-tint); color: var(--vac-warn); }
-  &.due-upcoming { background: var(--vac-blue-tint); color: var(--vac-blue); }
-}
-
-// ── Visit lifecycle stage pill (New / Given / Invoiced / Handover / Completed) ──
-.stage-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border-radius: 20px;
-  font-size: 11.5px;
-  font-weight: 700;
-  margin: 4px 6px 6px 0;
-
-  &.stage-new             { background: var(--vac-hairline); color: var(--vac-ink-3); }
-  &.stage-given            { background: var(--vac-blue-tint); color: var(--vac-blue); }
-  &.stage-invoiced         { background: rgba(111, 177, 165, 0.16); color: var(--vac-teal-icon); }
-  &.stage-pendingHandover  { background: var(--vac-warn-tint); color: var(--vac-warn); }
-  &.stage-completed        { background: var(--vac-green-tint); color: var(--vac-green); }
-}
-
-// ── Payable stat tile, merged in from the retired Payables page ─────────────────
-.kpi-row {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.kpi-card {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: #fff;
-  border-radius: 12px;
-  padding: 12px 14px;
-  box-shadow: var(--vac-shadow-sm);
-}
-
-.kpi-icon-wrap {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-
-  ion-icon { font-size: 19px; }
-}
-
-.kpi-icon-blue { background: var(--vac-blue-tint); color: var(--vac-blue); }
-
-.kpi-body {
-  min-width: 0;
-}
-
-.kpi-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--vac-ink-4);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  margin: 0;
-}
-
-.kpi-value {
-  font-size: 18px;
-  font-weight: 800;
-  color: var(--vac-petrol);
-  margin: 1px 0;
-}
-
-.kpi-sub {
-  font-size: 10.5px;
-  color: var(--vac-ink-4);
-  margin: 0;
-}
-
-// ── Payment pending badge ─────────────────────────────────────────────────────
-.payment-pending-badge {
-  font-size: 11px;
-  padding: 3px 8px;
-  margin: 4px 0 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-
-  ion-icon { font-size: 12px; }
-}
-
-// ── Bulk vaccine group highlight ─────────────────────────────────────────────
-.bulk-group {
-  border: 3px solid var(--vac-warn) !important;
-  background: var(--vac-warn-tint) !important;
-  box-shadow: 0 0 0 2px rgba(255, 69, 0, 0.20), 0 2px 16px rgba(255, 69, 0, 0.18) !important;
-}
-
-.bulk-badge {
-  font-size: 10px;
-  padding: 2px 6px;
-  margin-left: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  border-radius: 8px;
-  flex-shrink: 0;
-
-  ion-icon { font-size: 11px; }
-}
-
-// ── Direct sale cards (PA payment-mode collection) ──────────────────────────
-.direct-sale-card {
-  border-left: 4px solid var(--vac-warn) !important;
-  box-shadow: 0 2px 12px rgba(255, 179, 0, 0.12) !important;
-}
-
-.ds-money-icon {
-  font-size: 22px;
-  color: #ffffff !important;
-}
-
-.ds-details {
-  margin-top: 8px;
-  font-size: 14px;
-  color: #37474F;
-
-  ion-icon {
-    font-size: 13px;
-    vertical-align: middle;
-    margin-right: 2px;
-  }
-}
-
-.ds-bill-no {
-  margin-top: 4px;
-  font-size: 11px;
-  color: #90A4AE;
-}
-
-.ds-status {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--vac-warn);
-  font-style: italic;
-}
-
-// ── Parent contact / WhatsApp chip ───────────────────────────────────────────
-.contact-row {
-  margin: 6px 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.contact-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--vac-ink-4);
-}
-
-.contact-wa {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #128C4A;
-  background: #E7F9EF;
-  border: 1px solid rgba(37, 211, 102, 0.35);
-  border-radius: 20px;
-  padding: 4px 10px 4px 7px;
-  cursor: pointer;
-  transition: transform 0.1s ease;
-
-  &:active { transform: scale(0.96); }
-
-  ion-icon { font-size: 15px; }
-}
-
-// ── Doctor's Guidelines box ───────────────────────────────────────────────────
-.assignment-guidelines {
-  margin-top: 10px;
-  background: var(--vac-warn-tint);
-  border: 1px solid var(--vac-warn-tint);
-  border-left: 4px solid var(--vac-warn);
-  border-radius: 8px;
-  padding: 9px 12px;
-}
-
-.assignment-guidelines-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 5px;
-}
-
-.assignment-guidelines-icon {
-  font-size: 15px;
-  color: var(--vac-warn);
-}
-
-.assignment-guidelines-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--vac-warn);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.assignment-guidelines-text {
-  font-size: 13px;
-  color: var(--vac-ink-2);
-  line-height: 1.6;
-  margin: 0;
-  font-style: italic;
-}
-
-.no-guidelines-note {
-  margin-top: 8px;
-  font-size: 11px;
-  color: #90A4AE;
-  font-style: italic;
-}
-
-.refusal-badge { background: #f6d86b; color: #3d2c00; }
-
-// ── Vaccines to give (chips on the card) ────────────────────────────────────
-.vaccine-chips-wrap { margin-top: 8px; }
-
-.vaccine-chips-head {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ion-color-medium);
-  margin-bottom: 4px;
-}
-
-.vaccine-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.vaccine-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  font-weight: 500;
-  padding: 4px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--ion-color-primary);
-  color: var(--ion-color-primary);
-
-  &.given {
-    border-color: transparent;
-    background: rgba(29, 122, 74, 0.14);
-    color: #1d7a4a;
-  }
-
-  ion-icon { font-size: 14px; }
-}
-
-.filter-bar {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.filter-search {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--vac-surface);
-  border: 1px solid var(--vac-border);
-  border-radius: 10px;
-  padding: 7px 10px;
-  color: var(--vac-ink-3);
-
-  input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    font-size: 13px;
-    color: var(--vac-ink);
-  }
-}
-
-.filter-date {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  background: var(--vac-surface);
-  border: 1px solid var(--vac-border);
-  border-radius: 10px;
-  padding: 7px 10px;
-  font-size: 13px;
-  color: var(--vac-ink-3);
-  white-space: nowrap;
-  cursor: pointer;
-
-  &.on { font-weight: 700; color: var(--vac-ink); }
 }
 
 .cal-box {
@@ -559,22 +148,6 @@
 
 .cal-hint { font-size: 11px; color: var(--vac-ink-3); margin: 8px 0 0; }
 
-.visit-chip {
-  display: inline-block;
-  margin-right: 6px;
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 600;
-  background: rgba(var(--ion-color-primary-rgb, 11, 95, 107), 0.12);
-  color: var(--ion-color-primary, #0b5f6b);
-}
-
-// PA cancel redesign (PA_CANCEL_REDESIGN_SPEC.md §4.1, mock §1-2)
-.moved-pill {
-  display: inline-block; margin-right: 6px; padding: 2px 8px; border-radius: 10px;
-  font-size: 12px; font-weight: 600; background: var(--vac-green-tint); color: var(--vac-green);
-}
 .sheet-backdrop {
   position: fixed; inset: 0; background: rgba(12, 54, 70, .45); z-index: 1000;
 }
@@ -615,4 +188,10 @@
   .c { background: var(--vac-red); color: #fff; }
   .m { background: var(--vac-blue); color: #fff; }
   button[disabled] { opacity: .4; }
+}
+
+.ask {
+  border-radius: 22px 22px 0 0; padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+  h3 { margin: 0 0 6px; font-size: 19px; font-weight: 700; }
+  p { margin: 0; color: $mut; }
 }

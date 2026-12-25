@@ -9,43 +9,28 @@
 
 <ion-content class="ion-padding">
 
-  <div class="kpi-row" *ngIf="!loading">
-    <div class="kpi-card kpi-blue">
-      <div class="kpi-icon-wrap kpi-icon-blue">
-        <ion-icon name="wallet-outline"></ion-icon>
-      </div>
-      <div class="kpi-body">
-        <p class="kpi-label">Total Payable</p>
-        <p class="kpi-value">{{ totalPayable | number }}</p>
-        <p class="kpi-sub">PKR · Awaiting doctor confirmation</p>
-      </div>
-    </div>
+  <div class="pa">
+  <div class="c pay" *ngIf="!loading">
+    <span class="m">Total payable</span><b>{{ rs(totalPayable) }}</b><span class="m">Awaiting doctor confirmation</span>
   </div>
 
-  <div *ngIf="assignments.length === 0 && pendingDirectSales.length === 0 && completedDirectSales.length === 0 && orphanInvoiceRows.length === 0 && !loading" class="empty-state">
+  <div *ngIf="!hasAnyRows && !loading" class="empty-state">
     <ion-icon name="clipboard-outline"></ion-icon>
     <p>No active assignments</p>
   </div>
 
-  <div class="seg-toggle" *ngIf="hasAnyRows">
-    <div class="seg-btn tone-warn" [class.active]="dueFilter === 'today'" (click)="setDueFilter('today')">
-      Today <span class="seg-count">{{ dueFilterCount('today') }}</span>
-    </div>
-    <div class="seg-btn tone-blue" [class.active]="dueFilter === 'others'" (click)="setDueFilter('others')">
-      Others <span class="seg-count">{{ dueFilterCount('others') }}</span>
-    </div>
+  <div class="tabs" role="tablist" *ngIf="hasAnyRows">
+    <button type="button" role="tab" [attr.aria-selected]="tab === 'todo'" (click)="setTab('todo')">To do {{ tabCount('todo') }}<small>{{ overdueCount ? overdueCount + ' overdue' : '' }}</small></button>
+    <button type="button" role="tab" [attr.aria-selected]="tab === 'handover'" [class.money]="tabCount('handover') > 0" (click)="setTab('handover')">Handover {{ tabCount('handover') }}<small>{{ tabCount('handover') ? rs(handoverSum) : '' }}</small></button>
+    <button type="button" role="tab" [attr.aria-selected]="tab === 'upcoming'" (click)="setTab('upcoming')">Upcoming {{ tabCount('upcoming') }}<small>{{ nextDate ? 'next ' + nextDate : '' }}</small></button>
   </div>
 
-  <div class="filter-bar" *ngIf="hasAnyRows">
-    <div class="filter-search">
-      <ion-icon name="search-outline"></ion-icon>
-      <input type="text" placeholder="Search name" [(ngModel)]="searchText" />
-      <ion-icon name="close-circle" *ngIf="searchText" (click)="searchText = ''"></ion-icon>
-    </div>
-    <div class="filter-date" [class.on]="dateKey" (click)="toggleCal()">
+  <div class="find" *ngIf="hasAnyRows">
+    <input type="search" aria-label="Search name" placeholder="Search name in all tabs" [(ngModel)]="searchText" />
+    <button type="button" class="find-date" [class.on]="dateKey" (click)="toggleCal()">
       <ion-icon name="calendar-outline"></ion-icon> {{ dateLabel }}
       <ion-icon name="close" *ngIf="dateKey" (click)="clearDate($event)"></ion-icon>
-    </div>
+    </button>
   </div>
   <div class="cal-box" *ngIf="calOpen && hasAnyRows">
     <div class="cal-head">
@@ -60,196 +45,103 @@
         <button *ngIf="c" type="button" class="cal-day" [class.enabled]="c.enabled" [class.selected]="c.selected" [disabled]="!c.enabled" (click)="pickDay(c)">{{ c.day }}</button>
       </ng-container>
     </div>
-    <p class="cal-hint">Search and date filter look across Today and Others. Highlighted days have a vaccine given that is still awaiting cash handover confirmation.</p>
+    <p class="cal-hint">Search and date filter look across all three tabs. Highlighted days have a vaccine given that is still awaiting cash handover confirmation.</p>
   </div>
 
-  <div class="new-later" *ngIf="dueFilter === 'today' && !filtersActive && newLaterVisits.length > 0">
-    <span class="new-later-title">New for you · visit later</span>
-    <div class="new-later-row" *ngFor="let a of newLaterVisits" (click)="setDueFilter('others')">
-      <div class="new-later-who">
-        <b>{{ a.Name }}</b>
-        <div class="new-later-sub">{{ newVisitDoses(a) }}{{ newVisitDoses(a) ? ' · ' : '' }}home visit</div>
-      </div>
-      <span class="new-later-chip">{{ newVisitWhen(a) }}</span>
-    </div>
-  </div>
+  <button type="button" class="new" *ngIf="tab === 'todo' && !filtersActive && newLater.length > 0" (click)="setTab('upcoming')">
+    <span><b>{{ newLater.length }} new for later days</b><br>{{ newLaterLine }}</span><b>View</b>
+  </button>
 
-  <div *ngIf="hasAnyRows && filteredAssignments.length === 0 && visibleDirectSales.length + visibleCompletedSales.length + visibleOrphans.length === 0" class="empty-state">
+  <p class="note" *ngIf="tab === 'handover' && !filtersActive && tabCount('handover') > 0">{{ rs(handoverSum) }} marked done, waiting for the doctor. Cards leave when the doctor confirms.</p>
+
+  <div *ngIf="hasAnyRows && visibleRows.length === 0" class="empty-state">
     <ion-icon name="calendar-clear-outline"></ion-icon>
-    <p>{{ filtersActive ? 'No assignments match' : (dueFilter === 'today' ? (newLaterVisits.length > 0 ? 'Nothing due today' : 'Nothing assigned today') : 'No other pending assignments') }}</p>
+    <p>{{ filtersActive ? 'No assignments match.' : (tab === 'todo' ? 'Nothing to do right now.' : (tab === 'handover' ? 'Nothing waiting for the doctor.' : 'No upcoming assignments.')) }}</p>
   </div>
 
-  <ion-list-header *ngIf="visibleDirectSales.length > 0">
-    <ion-label>Direct Sales — Record Payment</ion-label>
-  </ion-list-header>
-  <ion-card *ngFor="let s of visibleDirectSales" class="direct-sale-card">
-    <ion-card-content>
-      <div class="icons">
-        <div class="icons-left">
-          <ion-icon name="cash-outline" class="ds-money-icon"></ion-icon>
-          <span class="icons-name">{{ s.ClientName }}</span>
-        </div>
-        <div class="icons-right">
-          <ion-icon
-            [name]="s.IsPaymentCollected ? 'checkmark-done-circle-outline' : 'cash-outline'"
-            class="iconchild complete-icon"
-            (click)="confirmDirectSaleAction(s)">
-          </ion-icon>
-        </div>
-      </div>
-      <div class="ds-details">
-        <span>Rs. {{ s.Amount | number:'1.0-0' }}</span>
-        &nbsp;&nbsp;
-        <ion-icon name="calendar"></ion-icon> {{ s.Date | day:'dd MMM yyyy' }}
-      </div>
-      <div *ngIf="s.SaleBillNo" class="ds-bill-no">{{ s.SaleBillNo }}</div>
-      <div class="ds-status" *ngIf="!s.IsPaymentCollected">Tap to record payment mode</div>
-      <div class="ds-status" *ngIf="s.IsPaymentCollected">{{ s.PaymentMode }} — tap to mark as done</div>
-    </ion-card-content>
-  </ion-card>
-
-  <ng-container>
-    <ion-list-header *ngIf="visibleCompletedSales.length > 0">
-      <ion-label>Direct Sales — Awaiting Doctor Confirmation</ion-label>
-    </ion-list-header>
-    <ion-card *ngFor="let s of visibleCompletedSales" class="direct-sale-card">
-      <ion-card-content>
-        <div class="icons">
-          <div class="icons-left">
-            <ion-icon name="cash-outline" class="ds-money-icon"></ion-icon>
-            <span class="icons-name">{{ s.ClientName }}</span>
-          </div>
-          <div class="icons-right">
-            <span class="stage-pill stage-pendingHandover">Pending Handover</span>
-          </div>
-        </div>
-        <div class="ds-details">
-          <span>Rs. {{ s.Amount | number:'1.0-0' }}</span>
-          &nbsp;&nbsp;
-          <ion-icon name="calendar"></ion-icon> {{ s.Date | day:'dd MMM yyyy' }}
-        </div>
-        <div *ngIf="s.SaleBillNo" class="ds-bill-no">{{ s.SaleBillNo }}</div>
-        <div class="ds-status">{{ s.PaymentMode }} · handed off, awaiting doctor's cash confirmation</div>
-      </ion-card-content>
-    </ion-card>
-
-    <ion-list-header *ngIf="visibleOrphans.length > 0">
-      <ion-label>Invoices Awaiting Confirmation</ion-label>
-    </ion-list-header>
-    <ion-card *ngFor="let r of visibleOrphans" class="direct-sale-card">
-      <ion-card-content>
-        <div class="icons">
-          <div class="icons-left">
-            <ion-icon name="document-text-outline" class="ds-money-icon"></ion-icon>
-            <span class="icons-name">{{ r.PatientName }}</span>
-          </div>
-          <div class="icons-right">
-            <span *ngIf="r.PendingHandover" class="stage-pill stage-pendingHandover">Pending Handover</span>
-            <span *ngIf="!r.PendingHandover" class="stage-pill stage-new">With you, not handed over</span>
-          </div>
-        </div>
-        <div class="ds-details">
-          <span>Rs. {{ r.Amount | number:'1.0-0' }}</span>
-          &nbsp;&nbsp;
-          <ion-icon name="calendar"></ion-icon> {{ r.Date | day:'dd MMM yyyy' }}
-        </div>
-        <div *ngIf="r.PaymentMode" class="ds-status">Recorded mode: {{ r.PaymentMode }}</div>
-        <div class="ds-status">Invoice not linked to an active assignment — contact the doctor if this looks wrong.</div>
-      </ion-card-content>
-    </ion-card>
-  </ng-container>
-
-  <ion-card *ngFor="let a of filteredAssignments" [ngClass]="[a.Gender === 'Girl' ? 'girl' : 'boy', isBulkGroup(a) ? 'bulk-group' : '']">
-
-    <div class="icons">
-      <div class="icons-left">
-        <ion-thumbnail class="icons-thumb">
-          <ion-img [src]="a.Gender === 'Girl' ? '../../../assets/female.png' : '../../../assets/male.png'"></ion-img>
-        </ion-thumbnail>
-        <span class="icons-name">{{ a.Name }}</span>
-        <ion-badge *ngIf="isBulkGroup(a)" class="bulk-badge" color="warning">
-          <ion-icon name="layers-outline"></ion-icon> {{ a.Schedules.length }} vaccines
-        </ion-badge>
-      </div>
+  <article class="c" *ngFor="let r of visibleRows; trackBy: trackRow" [class.g]="r.kind === 'assignment' && r.data.Gender === 'Girl'" [class.s]="r.kind !== 'assignment'">
+    <div class="hd">
+      <span class="av">{{ initial(r) }}</span>
+      <div class="nm">{{ rowName(r) }}<div class="m">{{ rowSub(r) }}</div></div>
+      <span class="amt" *ngIf="r.amount && !r.collected && (r.tab === 'handover' || r.kind !== 'assignment')">{{ rs(r.amount) }}</span>
     </div>
 
-    <ion-card-content>
-      <ng-container *ngIf="!isPastDueStage(a)">
-        <span class="due-pill" [ngClass]="'due-' + urgency(a)" *ngIf="urgency(a) !== 'none'">
-          <ng-container [ngSwitch]="urgency(a)">
-            <span *ngSwitchCase="'overdue'">⚠ Overdue · {{ formatTargetDate(a.TargetDate) }}</span>
-            <span *ngSwitchCase="'today'">📅 Due Today</span>
-            <span *ngSwitchCase="'upcoming'">📅 Due {{ formatTargetDate(a.TargetDate) }}</span>
-          </ng-container>
-        </span>
-      </ng-container>
-      <span class="visit-chip" *ngIf="a.IsScheduledVisit">{{ visitChip(a) }}</span>
-      <span class="moved-pill" *ngIf="a.MovedByPa">Moved · family asked</span>
-      <span class="stage-pill" [ngClass]="stageLabel(a) ? 'stage-new' : 'stage-' + stage(a)" *ngIf="stageLabel(a)">{{ stageLabel(a) }}</span>
-      <span class="stage-pill" [ngClass]="'stage-' + stage(a)" *ngIf="!stageLabel(a)">
-        <ng-container [ngSwitch]="stage(a)">
-          <span *ngSwitchCase="'new'">New</span>
-          <span *ngSwitchCase="'given'">Vaccine Given</span>
-          <span *ngSwitchCase="'invoiced'">Invoice Downloaded</span>
-          <span *ngSwitchCase="'pendingHandover'">Pending Handover</span>
-          <span *ngSwitchCase="'completed'">Completed — awaiting doctor</span>
+    <div class="in">
+      <div class="pills">
+        <ng-container *ngIf="r.tab === 'handover'">
+          <span class="p" [ngClass]="r.waitDays >= 3 ? 'r' : 'a'">{{ sinceText(r) }}</span>
+          <span class="p" *ngIf="r.mode">{{ r.mode }}</span>
+          <span class="p" *ngIf="r.partial">Vaccines only</span>
+          <span class="p" *ngIf="!r.amount">Amount not available</span>
+          <span class="p n" *ngIf="r.kind === 'assignment' && r.data.IsCompleted">Completed</span>
         </ng-container>
-      </span>
-      <span class="visit-chip" *ngIf="a.IsScheduledVisit && a.VisitCompletedAt">Visit completed</span>
-      <br>
-      <ion-icon name="person"></ion-icon> {{ a.FatherName }}
-      &nbsp;&nbsp;
-      <ion-icon name="calendar"></ion-icon> {{ a.DOB | day:'dd MMM yyyy' }}
-      <br>
-      <div class="contact-row" *ngIf="a.ParentWhatsApp">
-        <span class="contact-label">Parent Mobile</span>
-        <span class="contact-wa" (click)="openParentWhatsApp(a.ParentWhatsApp)">
-          <ion-icon name="logo-whatsapp"></ion-icon> {{ a.ParentMobile }}
-        </span>
+        <ng-container *ngIf="r.tab !== 'handover' && r.kind === 'sale'">
+          <span class="p" [ngClass]="r.collected ? 'n' : 'a'">{{ r.collected ? 'Payment recorded' : 'Record payment' }}</span>
+          <span class="p" *ngIf="r.mode">{{ r.mode }}</span>
+        </ng-container>
+        <span class="p a" *ngIf="r.tab !== 'handover' && r.kind === 'invoice'">With you, not handed over</span>
+        <ng-container *ngIf="r.kind === 'assignment'">
+          <ng-container *ngIf="r.tab !== 'handover'" [ngSwitch]="urgency(r.data)">
+            <span class="p r" *ngSwitchCase="'overdue'">Overdue {{ overdueDays(r.data) }}</span>
+            <span class="p" [ngClass]="givenCount(r.data) ? 'b' : 'a'" *ngSwitchCase="'today'">Due today</span>
+            <span class="p b" *ngSwitchCase="'upcoming'">Due {{ formatTargetDate(r.data.TargetDate) }}</span>
+          </ng-container>
+          <ng-container *ngIf="r.tab !== 'handover'">
+            <span class="p b" *ngIf="stageLabel(r.data)">{{ stageLabel(r.data) }}</span>
+            <ng-container *ngIf="!stageLabel(r.data)" [ngSwitch]="stage(r.data)">
+              <span class="p" *ngSwitchCase="'new'">New</span>
+              <span class="p n" *ngSwitchCase="'given'">Vaccine given</span>
+              <span class="p n" *ngSwitchCase="'invoiced'">Invoice downloaded</span>
+              <span class="p a" *ngSwitchCase="'pendingHandover'">Pending handover</span>
+            </ng-container>
+            <span class="p" *ngIf="!r.data.TargetDate">No date</span>
+          </ng-container>
+          <span class="p b" *ngIf="r.data.MovedByPa">Moved · family asked</span>
+          <span class="p a" *ngIf="hasInvoiceForAssignment(r.data) && hasUnpaidSchedules(r.data)">Payment pending</span>
+          <span class="p r" *ngIf="r.data.RefusalPending">Refused at home, awaiting doctor</span>
+        </ng-container>
       </div>
-      <div class="vaccine-chips-wrap" *ngIf="a.Schedules && a.Schedules.length">
-        <div class="vaccine-chips-head">Visit {{ a.Schedules[0].Date | day:'dd MMM yyyy' }} · {{ givenCount(a) }} of {{ a.Schedules.length }} given</div>
-        <div class="vaccine-chips">
-          <span class="vaccine-chip" *ngFor="let s of a.Schedules" [class.given]="s.IsDone">
-            <ion-icon *ngIf="s.IsDone" name="checkmark"></ion-icon> {{ s.DoseName }}
-          </span>
-        </div>
-      </div>
-      <ion-badge color="warning" *ngIf="hasInvoiceForAssignment(a) && hasUnpaidSchedules(a)" class="payment-pending-badge">
-        <ion-icon name="cash-outline"></ion-icon> Payment Pending
-      </ion-badge>
-      <ion-badge class="payment-pending-badge refusal-badge" *ngIf="a.RefusalPending">
-        <ion-icon name="hand-left-outline"></ion-icon> Refused at home — awaiting doctor
-      </ion-badge>
-      <br>
-      <ion-button size="small" fill="outline" color="primary"
-        routerLink="/members/child/vaccine/{{ a.ChildId }}">
-        Vaccine
-      </ion-button>
-      &nbsp;
-      <ion-button size="small" fill="outline" color="primary"
-        routerLink="/members/child/followup/{{ a.ChildId }}">
-        Follow Up
-      </ion-button>
-      <div *ngIf="a.Notes" class="assignment-guidelines">
-        <div class="assignment-guidelines-header">
-          <ion-icon name="clipboard-outline" class="assignment-guidelines-icon"></ion-icon>
-          <span class="assignment-guidelines-title">Doctor's Guidelines</span>
-        </div>
-        <p class="assignment-guidelines-text">{{ a.Notes }}</p>
-      </div>
-      <p *ngIf="!a.Notes" class="no-guidelines-note">No special guidelines.</p>
-      <!-- At-clinic: Mark Done, then Mark Completed (replaces it), then none. Scheduled home visit (v3.2):
-           payment is Mark Done, so the one action is "Visit completed" (tells the route the PA is moving on). -->
-      <div class="step-actions" *ngIf="stage(a) !== 'completed' && !a.RefusalPending">
-        <ion-button size="small" *ngIf="!a.IsScheduledVisit && stage(a) !== 'pendingHandover'" (click)="promptMarkDone(a)">Mark Done</ion-button>
-        <ion-button size="small" *ngIf="!a.IsScheduledVisit && stage(a) === 'pendingHandover'" (click)="confirmComplete(a)">Mark Completed</ion-button>
-        <ion-button size="small" *ngIf="canCompleteVisit(a)" (click)="promptCompleteVisit(a)">Visit completed</ion-button>
-        <ion-button size="small" fill="outline" color="danger" (click)="confirmCancel(a)">Cancel visit</ion-button>
-      </div>
-    </ion-card-content>
 
-  </ion-card>
+      <ng-container *ngIf="r.kind === 'assignment'">
+        <div class="m" *ngIf="r.data.IsScheduledVisit">{{ visitChip(r.data) }}</div>
+        <div class="m" *ngIf="partGiven(r.data)">Given {{ givenCount(r.data) }} of {{ r.data.Schedules.length }}: {{ partGiven(r.data) }}</div>
+        <div class="who">
+          <div class="m">Father: {{ r.data.FatherName || '-' }}<span *ngIf="r.data.DOB"> · DOB {{ r.data.DOB | day:'dd MMM yyyy' }}</span></div>
+          <button type="button" class="wa" *ngIf="r.data.ParentWhatsApp" (click)="openParentWhatsApp(r.data.ParentWhatsApp)" [attr.aria-label]="'WhatsApp the parent, ' + r.data.ParentMobile"><ion-icon name="logo-whatsapp"></ion-icon></button>
+        </div>
+        <div class="guide" *ngIf="r.data.Notes"><b>Doctor's guidelines</b>{{ r.data.Notes }}</div>
+      </ng-container>
+      <div class="m" *ngIf="r.kind === 'sale' && r.data.SaleBillNo">Bill {{ r.data.SaleBillNo }}</div>
+      <div class="m" *ngIf="r.kind === 'invoice'">Not linked to an active assignment. Contact the doctor if this looks wrong.</div>
+
+      <div class="strip" *ngIf="r.collected">{{ collectedText(r) }}
+        <button type="button" (click)="collectedAction(r)">{{ r.kind === 'assignment' && r.data.IsScheduledVisit ? 'Visit completed' : 'Mark done' }}</button>
+      </div>
+
+      <div class="acts" *ngIf="r.kind === 'sale' && r.tab === 'todo' && !r.collected">
+        <button type="button" (click)="confirmRecordDirectSalePayment(r.data)">Record payment</button>
+      </div>
+
+      <ng-container *ngIf="r.kind === 'assignment'">
+        <div class="acts" *ngIf="stage(r.data) === 'pendingHandover' && !r.data.IsScheduledVisit && !r.data.RefusalPending">
+          <button type="button" class="o" (click)="confirmComplete(r.data)">Mark completed</button>
+        </div>
+        <div class="acts">
+          <button type="button" [class.o]="r.collected || r.tab === 'handover'" routerLink="/members/child/vaccine/{{ r.data.ChildId }}">Vaccine</button>
+          <ng-container *ngIf="r.tab === 'todo' && !r.collected">
+            <button type="button" class="o" *ngIf="!r.data.IsScheduledVisit && !r.data.RefusalPending" (click)="promptMarkDone(r.data)">Mark done</button>
+            <button type="button" class="o" *ngIf="canCompleteVisit(r.data)" (click)="promptCompleteVisit(r.data)">Visit completed</button>
+          </ng-container>
+          <button type="button" class="o" *ngIf="r.tab !== 'todo' || r.collected" routerLink="/members/child/followup/{{ r.data.ChildId }}">Follow up</button>
+          <button type="button" class="x" *ngIf="stage(r.data) !== 'completed' && !r.data.RefusalPending" (click)="confirmCancel(r.data)">Cancel visit</button>
+        </div>
+        <div class="acts" *ngIf="r.tab === 'todo' && !r.collected">
+          <button type="button" class="o" routerLink="/members/child/followup/{{ r.data.ChildId }}">Follow up</button>
+        </div>
+      </ng-container>
+    </div>
+  </article>
+  </div>
 
 </ion-content>
 
@@ -294,5 +186,16 @@
     <button type="button" class="k" [disabled]="cancelBusy" (click)="closeCancelSheet()">Back</button>
     <button type="button" [class.m]="cancelCode === 'MOVE'" [class.c]="cancelCode !== 'MOVE'"
       [disabled]="!cancelSheetValid()" (click)="submitCancelSheet()">{{ cancelCode === 'MOVE' ? 'Move visit' : 'Cancel visit' }}</button>
+  </div>
+</div>
+
+<!-- Yes/no and Cash/Online questions (PA_ASSIGNMENTS_THREE_TABS_SPEC.md, mock). -->
+<div class="sheet-backdrop" *ngIf="ask" (click)="ask = null"></div>
+<div class="sheet ask" role="dialog" [attr.aria-label]="ask.title" *ngIf="ask">
+  <h3>{{ ask.title }}</h3>
+  <p>{{ ask.text }}</p>
+  <div class="acts">
+    <button type="button" *ngFor="let b of ask.buttons" (click)="answer(b)">{{ b.text }}</button>
+    <button type="button" class="o" (click)="ask = null">Not yet</button>
   </div>
 </div>
