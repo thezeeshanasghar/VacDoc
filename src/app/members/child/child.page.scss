@@ -1,6 +1,6 @@
 // ── Patient list ──────────────────────────────────────────────────────────────
 // One neutral container, hairlines between rows, no per-row card, tint or shadow.
-// Row: avatar | name, details, clinic flag | Vaccine, Card, PID, more.
+// Row: avatar | name, details, clinic flag | Vaccine, Follow up, PID, more.
 // Phone: the actions drop to their own full-width line, so none is ever hidden.
 .pt-list {
   background: var(--vac-card, #fff);
@@ -139,7 +139,7 @@
   text-overflow: ellipsis;
 }
 
-// Vaccine, Card, PID: one style, one size, same place on every row.
+// Vaccine, Follow up, PID: one style, one size, same place on every row.
 .pt-actions {
   grid-area: actions;
   display: flex;
@@ -150,7 +150,7 @@
 
 .pt-act {
   margin: 0;
-  width: 76px;
+  width: 88px;
   height: 34px;
   --background: var(--vac-blue-tint, #EDF4F8);
   --background-activated: #D6E7F1;

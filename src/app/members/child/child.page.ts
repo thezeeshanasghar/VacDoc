@@ -218,7 +218,7 @@ export class ChildPage {
     const popover = await this.popoverController.create({
       component: PatientActionsPopoverComponent,
       componentProps: {
-        canFollowUp: this.canViewFollowup,
+        canCard: this.canDownloadCard,
         canEdit: this.canEditPatient,
         canMessage: this.canSmsPatient,
         canCall: this.canCallPatient,
@@ -232,8 +232,8 @@ export class ChildPage {
     });
     await popover.present();
     const { data: action } = await popover.onDidDismiss();
-    if (action === 'followUp') {
-      this.router.navigate(['/members/child/followup', child.Id]);
+    if (action === 'card') {
+      this.router.navigate(['/members/child/immunization-card', child.Id], { queryParams: { name: child.Name } });
     } else if (action === 'edit') {
       this.router.navigate(['/members/child/edit', child.Id]);
     } else if (action === 'message') {
