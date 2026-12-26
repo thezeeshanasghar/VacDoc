@@ -8,9 +8,11 @@ import { DateInputComponent } from './date-input/date-input.component';
 
 import { ScheduleVisitComponent } from './schedule-visit/schedule-visit.component';
 import { InstantPipe, DayPipe } from './time';
+import { AppLoginComponent } from './app-login/app-login.component';
 
 @NgModule({
-  declarations: [Number2WeekPipe, DateInputComponent, ScheduleVisitComponent, InstantPipe, DayPipe],
+  declarations: [Number2WeekPipe, DateInputComponent, ScheduleVisitComponent, InstantPipe, DayPipe, AppLoginComponent],
+  entryComponents: [AppLoginComponent],
   imports: [
     CommonModule,
     FormsModule,

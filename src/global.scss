@@ -701,3 +701,22 @@ ion-picker {
     max-height: 88%;
   }
 }
+
+// ── "Send app login" sheet: centred on wide screens, bottom sheet on phones ──
+// The modal is as tall as its content, so the page wrapper must not be absolutely placed.
+.app-login-modal {
+  --background: #fff;
+  --width: 560px;
+  --max-width: 100%;
+  --height: auto;
+  --max-height: 92vh;
+  --border-radius: 16px;
+
+  .modal-wrapper > .ion-page { position: relative; contain: layout style; }
+
+  @media (max-width: 599px) {
+    --width: 100%;
+    --border-radius: 20px 20px 0 0;
+    align-items: flex-end;
+  }
+}

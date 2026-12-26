@@ -42,6 +42,19 @@ export class ChildService extends BaseService {
     );
   }
 
+  // "Send app login": the message for the parent plus when it last went out. Holds a password: never log it.
+  getAppLogin(id: any): Observable<any> {
+    return this.http.get(`${this.API_CHILD}child/${id}/app-login`, this.httpOptions);
+  }
+
+  sendAppLoginEmail(id: any): Observable<any> {
+    return this.http.post(`${this.API_CHILD}child/${id}/app-login/email`, {}, this.httpOptions);
+  }
+
+  appLoginWhatsAppOpened(id: any): Observable<any> {
+    return this.http.post(`${this.API_CHILD}child/${id}/app-login/whatsapp`, {}, this.httpOptions);
+  }
+
   addChild(data): Observable<any> {
     const url = `${this.API_CHILD}child`;
     return this.http.post(url, data, this.httpOptions)

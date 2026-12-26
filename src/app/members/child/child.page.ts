@@ -1,6 +1,7 @@
 import { Component, ViewChild } from '@angular/core';
 import { IonInfiniteScroll } from '@ionic/angular';
-import { LoadingController, PopoverController } from '@ionic/angular';
+import { LoadingController, ModalController, PopoverController } from '@ionic/angular';
+import { openAppLogin } from 'src/app/shared/app-login/app-login.component';
 import { PatientActionsPopoverComponent } from './patient-actions-popover/patient-actions-popover.component';
 import { ChildService } from 'src/app/services/child.service';
 import { ClinicService } from 'src/app/services/clinic.service';
@@ -65,6 +66,7 @@ export class ChildPage {
     private managerService: ManagerService,
     public clinicService: ClinicService,
     private popoverController: PopoverController,
+    private modalController: ModalController,
   ) {
     this.fg = this.formBuilder.group({
       Name: ["", Validators.required],
@@ -236,6 +238,8 @@ export class ChildPage {
       this.router.navigate(['/members/child/edit', child.Id]);
     } else if (action === 'message') {
       this.router.navigate(['/members/child/cmsg', child.Id]);
+    } else if (action === 'appLogin') {
+      openAppLogin(this.modalController, child.Id, child.Name);
     } else if (action === 'call') {
       this.callFunction(child.User.MobileNumber);
     } else if (action === 'delete') {

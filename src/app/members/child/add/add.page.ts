@@ -1277,13 +1277,11 @@ filterCountryCodes(value: string) {
       data.ClinicId = this.clinic.Id;
     }
     // this.fg1.value.ClinicId = this.clinic.Id;
-    console.log("data", data);
     await this.childService.addChild(data).subscribe(
       async (res) => {
         // Save the city that was actually used (either from dropdown or manually entered)
         this.setCity(data.city);
         if (res.IsSuccess) {
-          console.log("res", res.ResponseData);
           // TEMP DIAGNOSTIC: surface the registration-email debug message so it's
           // visible without server log access. Remove once the root cause is found.
           if (res.Message) {
@@ -1314,11 +1312,13 @@ filterCountryCodes(value: string) {
           sms1 += isVaccinePk
             ? "\n\n📱 Get the Vaccine.pk app:\nhttps://play.google.com/store/apps/details?id=vaccine.pk.app&referrer=utm_source%3Dregistration"
             : "\n\n🌐 Login:\nhttps://client.vaccinationcentre.com/";
+          if (res.ResponseData.RecordUrl) {
+            sms1 += "\n\nOpen your record, no password needed (works for 7 days):\n" + res.ResponseData.RecordUrl;
+          }
           sms1 +=
             "\n\nYou can now view vaccination records, upcoming vaccines, follow-up schedules, and receive reminders.";
           sms1 += "\n\n📞 Clinic: " + this.clinic.PhoneNumber;
           sms1 += "\n\nThank you.";
-          console.log(sms1);
           const ChildId = res.ResponseData.Id;
           console.log("child id", ChildId);
           if (this.referral) {

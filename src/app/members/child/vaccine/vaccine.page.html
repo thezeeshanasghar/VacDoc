@@ -21,6 +21,8 @@
 
 <ion-content class="ion-padding">
 
+  <button type="button" *ngIf="canSendLogin" class="app-login-btn" (click)="sendAppLogin()">Send app login</button>
+
   <!-- Online payment screenshots still missing (PA login) -->
   <button type="button" *ngIf="usertype === 'PA' && proofEnabled && proofNeeded.length > 0" class="proof-banner" (click)="openProofNeeded()">
     <span class="proof-banner-count">{{ proofNeeded.length }}</span>

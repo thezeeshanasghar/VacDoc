@@ -1,6 +1,6 @@
 import { ScheduleVisitModel, emptyVisit, visitPayload, rememberArea } from 'src/app/shared/schedule-visit/schedule-visit.component';
 import { Component, OnInit, ViewChild, ChangeDetectorRef } from "@angular/core";
-import { LoadingController, IonContent, PopoverController, ActionSheetController } from "@ionic/angular";
+import { LoadingController, IonContent, PopoverController, ActionSheetController, ModalController } from "@ionic/angular";
 import { VaccineService } from "src/app/services/vaccine.service";
 import { ScheduleService } from "src/app/services/schedule.service";
 import { ToastService } from "src/app/shared/toast.service";
@@ -16,6 +16,7 @@ import { PaService } from "src/app/services/pa.service";
 import { ManagerService } from "src/app/services/manager.service";
 import { InvoiceService } from "src/app/services/invoice.service";
 import { AuditPopoverComponent } from "./audit-popover/audit-popover.component";
+import { openAppLogin } from 'src/app/shared/app-login/app-login.component';
 import { PdfOptionsPopoverComponent } from "./pdf-options-popover/pdf-options-popover.component";
 import { AuthSession } from 'src/app/services/auth-session';
 import { PaymentProofService, shrinkImage } from 'src/app/services/payment-proof.service';
@@ -49,6 +50,7 @@ export class VaccinePage {
   canEditInvoiceAsManager: boolean = false;
   retryCount = 0;
   maxRetries = 3;
+  canSendLogin = false;
   canGiveVaccine = true;
   canUngiveVaccine = true;
   canReschedule = true;
@@ -161,6 +163,7 @@ export class VaccinePage {
     private managerService: ManagerService,
     private invoiceService: InvoiceService,
     private popoverController: PopoverController,
+    private modalController: ModalController,
     private actionSheetController: ActionSheetController,
     private cdr: ChangeDetectorRef,
     private proofService: PaymentProofService,
@@ -205,10 +208,13 @@ export class VaccinePage {
     );
   }
 
+  sendAppLogin() { openAppLogin(this.modalController, this.childId, this.ChildName); }
+
   private loadUserAndPAs() {
     this.storage.get(environment.USER).then((user) => {
       if (!user) { console.error('No user data found in storage.'); return; }
       this.usertype = user.UserType;
+      this.canSendLogin = user.UserType === 'DOCTOR' || user.UserType === 'MANAGER'; // PA: by permission, below
       this.callerUserId = user.Id ? Number(user.Id) : null;
       this.storage.get(environment.SECURITY_STAMP).then(stamp => { this.securityStamp = stamp || null; });
       if (user.UserType === 'PA') {
@@ -225,6 +231,7 @@ export class VaccinePage {
           }
         });
         this.paService.getPaPermissions(Number(user.PAId)).subscribe(perm => {
+          this.canSendLogin      = (perm && perm.SendSmsPatient)     || false;
           this.canGiveVaccine    = (perm && perm.GiveVaccine)        || false;
           this.canUngiveVaccine  = (perm && perm.UngiveVaccine)      || false;
           this.canReschedule     = true; // single-dose reschedule is available to all PAs, not gated by permission

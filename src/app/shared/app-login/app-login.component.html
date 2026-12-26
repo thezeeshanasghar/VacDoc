@@ -1,0 +1,43 @@
+<div class="al" role="dialog" aria-label="Send app login">
+  <div class="al-head">
+    <div>
+      <h2>Send app login</h2>
+      <span class="al-muted">{{ login ? login.Name : (name | titlecase) }}</span>
+    </div>
+    <button type="button" class="al-close" aria-label="Close" (click)="close()">&#215;</button>
+  </div>
+
+  <p *ngIf="!login && !error" class="al-muted al-state">Preparing the message...</p>
+  <div *ngIf="error" class="al-state">
+    <p class="al-error" role="alert">{{ error }}</p>
+    <button type="button" class="al-retry" (click)="load()">Try again</button>
+  </div>
+
+  <ng-container *ngIf="login">
+    <div class="al-to">
+      <div class="al-to-row">
+        <span class="al-muted al-to-label">WhatsApp</span>
+        <span class="al-to-value">{{ number }}</span>
+        <span class="al-muted al-to-stamp">{{ stamp('Opened', login.WhatsAppOpenedAt) }}</span>
+      </div>
+      <div class="al-to-row">
+        <span class="al-muted al-to-label">Email</span>
+        <span class="al-to-value">{{ login.Email || 'No email saved' }}</span>
+        <span class="al-muted al-to-stamp" *ngIf="login.Email">{{ stamp('Sent', login.EmailSentAt) }}</span>
+      </div>
+    </div>
+
+    <div class="al-label">The parent will get</div>
+    <div class="al-text" tabindex="0">{{ login.WhatsApp }}</div>
+
+    <p class="al-muted al-note">Goes only to the number and email saved on this patient. Parent on a new number? Check who they are, then use Edit first.</p>
+
+    <div *ngIf="notice" class="al-notice" role="status">{{ notice }}</div>
+    <div *ngIf="sendError" class="al-error" role="alert">{{ sendError }}</div>
+
+    <div class="al-actions">
+      <button type="button" class="al-wa" (click)="sendWhatsApp()">WhatsApp</button>
+      <button type="button" class="al-email" [disabled]="!login.Email || emailing" (click)="sendEmail()">{{ !login.Email ? 'No email saved' : emailing ? 'Sending...' : 'Email' }}</button>
+    </div>
+  </ng-container>
+</div>
