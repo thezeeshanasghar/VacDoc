@@ -113,6 +113,14 @@ export class FollowupService extends BaseService {
   // Persists "alert sent" (FollowUp.AlertSentAt) so the tick badge survives
   // reload/logout-login. Fire-and-forget after the WhatsApp deep link opens.
   // channel: 'whatsapp' (default), 'sms' or 'call'.
+  // Ready-made WhatsApp / SMS reminder for a Vaccine.pk (Doctor 1) patient, written by the API.
+  getFollowupAlertText(followUpId: number): Observable<any> {
+    return this.http.get(`${this.API_ALERT}AlertText/followup/${followUpId}`).pipe(
+      map(this.extractData),
+      catchError(this.handleError)
+    );
+  }
+
   markFollowupAlertSent(followUpId: number, channel: string = 'whatsapp'): Observable<any> {
     const url = `${this.API_ALERT}FollowUp/${followUpId}/mark-alert-sent?channel=${channel}`;
     return this.http.post(url, {}).pipe(

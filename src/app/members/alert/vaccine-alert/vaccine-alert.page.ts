@@ -16,7 +16,7 @@ import { ClinicService } from "src/app/services/clinic.service";
 import { PaService } from "src/app/services/pa.service";
 import { AuthSession } from 'src/app/services/auth-session';
 import { today, dayOf, parseDay, dayFromPicker, nowInstant } from 'src/app/shared/time';
-import { sentToday, confirmIfSentToday, telNumber, openDialer } from '../alert-send';
+import { sentToday, confirmIfSentToday, telNumber, openDialer, openReadyText } from '../alert-send';
 
 @Component({
   selector: "app-vaccine-alert",
@@ -576,6 +576,7 @@ export class VaccineAlertPage implements OnInit {
   const go = await confirmIfSentToday(this.alertCtrl, this.vaccineService.getAlertStatus(child.Id),
     child, this.STAMPS, 'AlertSentAt', 'whatsapp', child.Child.Name);
   if (!go) return;
+  if (this.isVaccinePk) { this.sendReadyText(child, 'whatsapp'); return; }
   const isPA = this.usertype && this.usertype.UserType === 'PA';
   const paId = isPA ? Number(this.usertype.PAId) : undefined;
   const doctorId = isPA ? undefined : Number(this.doctorId);
@@ -602,7 +603,6 @@ export class VaccineAlertPage implements OnInit {
           `Reminder: Vaccination ${doseNames} for ${childName} is due. Please confirm your appointment.\n` +
           `Clinic: ${clinicName}\nPhone: ${clinicPhoneNumber}\n` +
           `View your child's vaccination record: ${recordLink}\nID: ${mobileNumber || ''}\nPassword: ${password}\n` +
-          this.appLinkLine() +
           `Thanks, ${this.displayName}`
         );
         let whatsappUrl: string;
@@ -630,11 +630,26 @@ export class VaccineAlertPage implements OnInit {
   );
 }
 
-  // Vaccine.pk app link, Doctor 1 patients only (ALERT_APP_LINK_SPEC.md). Empty for other doctors.
-  private appLinkLine(): string {
-    return Number(this.doctorId) === 1
-      ? 'Get the Vaccine.pk app: https://play.google.com/store/apps/details?id=vaccine.pk.app&referrer=utm_source%3Dalert\n'
-      : '';
+  // Doctor 1's patients are Vaccine.pk clients: the API writes their reminder, app first (ALERT_APP_LINK_SPEC.md v2).
+  private get isVaccinePk(): boolean {
+    return Number(this.doctorId) === 1;
+  }
+
+  private sendReadyText(child: any, channel: 'whatsapp' | 'sms') {
+    this.vaccineService.getAlertText(child.Child.Id, this.formatDateToString(this.selectedDate)).subscribe(
+      (res) => {
+        if (!res || !res.IsSuccess || !res.ResponseData) {
+          this.toastService.create((res && res.Message) || 'Could not prepare the message.', 'danger');
+          return;
+        }
+        openReadyText(this.platform, channel, res.ResponseData);
+        this.vaccineService.markAlertSent(child.Id, channel).subscribe(
+          () => { child[channel === 'sms' ? 'SmsSentAt' : 'AlertSentAt'] = nowInstant(); },
+          (err) => console.error('Error marking alert sent:', err)
+        );
+      },
+      () => this.toastService.create('Could not prepare the message. Please try again.', 'danger')
+    );
   }
 
   // Shortened SMS: dose + child + record link + the parent's ID and password (owner, 2026-12-16).
@@ -644,6 +659,7 @@ export class VaccineAlertPage implements OnInit {
     const go = await confirmIfSentToday(this.alertCtrl, this.vaccineService.getAlertStatus(child.Id),
       child, this.STAMPS, 'SmsSentAt', 'sms', child.Child.Name);
     if (!go) return;
+    if (this.isVaccinePk) { this.sendReadyText(child, 'sms'); return; }
     const isPA = this.usertype && this.usertype.UserType === 'PA';
     const paId = isPA ? Number(this.usertype.PAId) : undefined;
     const doctorId = isPA ? undefined : Number(this.doctorId);
@@ -659,8 +675,7 @@ export class VaccineAlertPage implements OnInit {
             (linkToken ? '?t=' + encodeURIComponent(linkToken) : '');
 
           const password = child.Child.User.Password ? child.Child.User.Password : '******';
-          const message = `Vaccination ${doseNames} for ${childNm} is due. ${recordLink}\nID: ${mobileNumber}\nPassword: ${password}` +
-            (this.appLinkLine() ? '\n' + this.appLinkLine().trim() : '');
+          const message = `Vaccination ${doseNames} for ${childNm} is due. ${recordLink}\nID: ${mobileNumber}\nPassword: ${password}`;
 
           const mobile = mobileNumber.replace(/^0+/, '');
           // iOS wants '&body=' before the number's query string, Android/others use '?body='.

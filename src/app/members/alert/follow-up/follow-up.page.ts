@@ -12,7 +12,7 @@ import { PaService } from "src/app/services/pa.service";
 import { Downloader, DownloadRequest, NotificationVisibility } from '@ionic-native/downloader/ngx';
 import { AuthSession } from 'src/app/services/auth-session';
 import { today, dayOf, parseDay, dayFromPicker, nowInstant } from 'src/app/shared/time';
-import { sentToday, confirmIfSentToday, telNumber, openDialer } from '../alert-send';
+import { sentToday, confirmIfSentToday, telNumber, openDialer, openReadyText } from '../alert-send';
 @Component({
   selector: "app-follow-up",
   templateUrl: "./follow-up.page.html",
@@ -290,11 +290,26 @@ export class FollowUpPage implements OnInit {
     this.getAllClinicsFollowups();
   }
 
-  // Vaccine.pk app link, Doctor 1 patients only (ALERT_APP_LINK_SPEC.md). Empty for other doctors.
-  private appLinkLine(): string {
-    return Number(this.doctorId) === 1
-      ? 'Get the Vaccine.pk app: https://play.google.com/store/apps/details?id=vaccine.pk.app&referrer=utm_source%3Dalert\n'
-      : '';
+  // Doctor 1's patients are Vaccine.pk clients: the API writes their reminder, app first (ALERT_APP_LINK_SPEC.md v2).
+  private get isVaccinePk(): boolean {
+    return Number(this.doctorId) === 1;
+  }
+
+  private sendReadyText(child: any, channel: 'whatsapp' | 'sms') {
+    this.followupService.getFollowupAlertText(child.Id).subscribe(
+      (res) => {
+        if (!res || !res.IsSuccess || !res.ResponseData) {
+          this.toastService.create((res && res.Message) || 'Could not prepare the message.', 'danger');
+          return;
+        }
+        openReadyText(this.platform, channel, res.ResponseData);
+        this.followupService.markFollowupAlertSent(child.Id, channel).subscribe(
+          () => { child[channel === 'sms' ? 'SmsSentAt' : 'AlertSentAt'] = nowInstant(); },
+          (err) => console.error('Error marking follow-up alert sent:', err)
+        );
+      },
+      () => this.toastService.create('Could not prepare the message. Please try again.', 'danger')
+    );
   }
 
   // Magic link: signs the parent in and opens the child's follow-up page. Plain login link if the API sent no token.
@@ -314,6 +329,7 @@ export class FollowUpPage implements OnInit {
     const go = await confirmIfSentToday(this.alertCtrl, this.followupService.getFollowupAlertStatus(child.Id),
       child, this.STAMPS, 'SmsSentAt', 'sms', childName);
     if (!go) return;
+    if (this.isVaccinePk) { this.sendReadyText(child, 'sms'); return; }
     const countryCode = child.Child.User.CountryCode ? child.Child.User.CountryCode : '+92';
     const cleanedMobile = mobileNumber.replace(/^0+/, '');
     const formattedPatientNumber = countryCode + cleanedMobile;
@@ -323,7 +339,6 @@ export class FollowUpPage implements OnInit {
       `Reminder: Follow-up visit for ${childName} is scheduled on ${nextVisitDate}.\n` +
       `Please confirm your appointment.\n` +
       `View your child's record: ${this.recordLink(child)}\nID: ${mobileNumber}\nPassword: ${password}\n` +
-      this.appLinkLine() +
       `Thanks${this.displayName ? ', ' + this.displayName : ''}`;
 
     const separator = this.platform.is('ios') ? '&' : '?';
@@ -347,6 +362,7 @@ export class FollowUpPage implements OnInit {
   const go = await confirmIfSentToday(this.alertCtrl, this.followupService.getFollowupAlertStatus(child.Id),
     child, this.STAMPS, 'AlertSentAt', 'whatsapp', childName);
   if (!go) return;
+  if (this.isVaccinePk) { this.sendReadyText(child, 'whatsapp'); return; }
   // Get dynamic country code, fallback to '+92' if not present
   const countryCode = child.Child.User.CountryCode ? child.Child.User.CountryCode : '+92';
   // Remove any leading zero from the mobile number
@@ -359,7 +375,6 @@ export class FollowUpPage implements OnInit {
     `Reminder: Follow-up visit for ${childName} is scheduled on ${nextVisitDate}.\n` +
     `Please confirm your appointment.\n` +
     `View your child's record: ${this.recordLink(child)}\nID: ${mobileNumber}\nPassword: ${password}\n` +
-    this.appLinkLine() +
     `Thanks${this.displayName ? ', ' + this.displayName : ''}`
   );
 

@@ -145,6 +145,14 @@ export class VaccineService extends BaseService {
     );
   }
 
+  // Ready-made WhatsApp / SMS reminder for a Vaccine.pk (Doctor 1) patient, written by the API.
+  getAlertText(childId: number, date: string): Observable<any> {
+    return this.http.get(`${this.API_VACCINE}AlertText/vaccine/${childId}?date=${date}`).pipe(
+      map(this.extractData),
+      catchError(this.handleError)
+    );
+  }
+
   // Persists "alert sent" status (Schedule.AlertSentAt) so the WhatsApp tick on the alert
   // pages survives reload/logout-login. Fire-and-forget from openWhatsApp() after the deep
   // link opens successfully.

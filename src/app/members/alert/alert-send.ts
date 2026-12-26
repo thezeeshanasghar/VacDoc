@@ -1,4 +1,4 @@
-import { AlertController } from '@ionic/angular';
+import { AlertController, Platform } from '@ionic/angular';
 import { Observable } from 'rxjs';
 import { today, dayOf } from 'src/app/shared/time';
 
@@ -67,4 +67,17 @@ export function telNumber(mobile: string, countryCode: string): string {
 // CallNumber plugin used elsewhere does nothing on the web build.
 export function openDialer(number: string): void {
   window.location.href = 'tel:' + number;
+}
+
+// Opens WhatsApp or the Messages app with a reminder the API wrote (AlertText routes, ALERT_APP_LINK_SPEC.md v2).
+export function openReadyText(platform: Platform, channel: 'whatsapp' | 'sms', t: any): void {
+  const number = telNumber(t.MobileNumber, t.CountryCode);
+  if (channel === 'sms') {
+    // iOS wants '&body=' before the number's query string, Android/others use '?body='.
+    window.open('sms:' + number + (platform.is('ios') ? '&' : '?') + 'body=' + encodeURIComponent(t.Sms), '_system');
+    return;
+  }
+  const query = 'phone=' + number.replace('+', '') + '&text=' + encodeURIComponent(t.WhatsApp);
+  const phone = platform.is('android') || platform.is('ios');
+  window.open((phone ? 'whatsapp://send?' : 'https://web.whatsapp.com/send?') + query, '_system');
 }
