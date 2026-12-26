@@ -182,7 +182,7 @@
       <button [class.on]="cashView === 'all'" (click)="setCashView('all')">All payments (table)</button>
     </div>
 
-    <!-- One card per PA: what they hold, handovers waiting, invoices waiting for you -->
+    <!-- One card per PA: what they hold, invoices waiting for you -->
     <div class="pa-cards" *ngIf="cashView === 'pa'">
       <div *ngIf="loading" class="table-loading"><ion-spinner name="crescent"></ion-spinner><span>Loading payments...</span></div>
       <div *ngIf="!loading && cards.length === 0" class="table-empty">
@@ -198,16 +198,6 @@
             <div class="pa-card-big">PKR {{ c.Holds | number:'1.0-0' }}</div>
           </div>
           <button class="btn-adjust" (click)="promptAdjust(c.PaId)">&#177; Adjust Payable</button>
-        </div>
-
-        <div class="pa-sec" *ngFor="let h of c.Handovers">
-          <div class="pa-sec-head">
-            <span><span class="pa-tag pa-tag-pet">Pending handover</span> PKR {{ h.Amount | number:'1.0-0' }}</span>
-            <span class="pa-sec-btns">
-              <button class="btn-reject-handover" (click)="rejectHandover(h)">Send back</button>
-              <button class="btn-confirm-handover" (click)="confirmHandover(h)">Count &amp; confirm</button>
-            </span>
-          </div>
         </div>
 
         <div class="pa-sec" *ngIf="c.Decisions.length > 0">
@@ -278,18 +268,7 @@
       <!-- Table Section -->
       <div class="table-section">
 
-        <!-- Handovers waiting for the doctor: the cash is counted, and a count that differs from the
-             PA's amount is sent back rather than partly accepted. -->
-        <div class="handover-list" *ngIf="pendingHandovers.length > 0">
-          <div class="handover-list-head"><ion-icon name="swap-horizontal-outline"></ion-icon> Handovers waiting for you ({{ pendingHandovers.length }})</div>
-          <div class="handover-inline" *ngFor="let h of pendingHandovers">
-            <span><b>{{ paName(h.PaId) || 'PA' }}</b> says Rs {{ h.Amount | number:'1.0-0' }}</span>
-            <button class="btn-confirm-handover" (click)="confirmHandover(h)">Count &amp; confirm</button>
-            <button class="btn-reject-handover" (click)="rejectHandover(h)">Send back</button>
-          </div>
-        </div>
-
-        <!-- Pending Handover + Adjust Payable (only when a specific PA is selected) -->
+        <!-- Adjust Payable (only when a specific PA is selected) -->
         <div class="pa-actions-bar" *ngIf="selectedPaId">
           <button class="btn-adjust" (click)="promptAdjust()">&#177; Adjust Payable</button>
         </div>
@@ -500,7 +479,7 @@
                       <div class="confirm-ts">{{ formatDateTime(row.RecordApprovedAt) }}</div>
                     </ng-container>
                   </ng-container>
-                  <!-- PA-assigned direct sale: pooled cash, settled via cash handover -->
+                  <!-- PA-assigned direct sale: the doctor confirms it bill by bill -->
                   <ng-container *ngIf="row.RowType === 'DirectSale'">
                     <ng-container *ngIf="row.IsConfirmed">
                       <span class="badge badge-confirmed">Confirmed</span>

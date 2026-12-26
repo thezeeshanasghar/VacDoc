@@ -13,8 +13,7 @@ import { PaymentProofService } from 'src/app/services/payment-proof.service';
 interface PaCard {
   PaId: number;
   PaName: string;
-  Holds: number;             // server cash-in-hand: collected cash minus confirmed handovers
-  Handovers: any[];          // pending handovers waiting for the doctor
+  Holds: number;             // server figure: cash payments the doctor has not confirmed yet
   Invoices: PaymentRow[];    // unconfirmed invoices ready to confirm
   Deleted: PaymentRow[];     // invoices of deleted patients: the doctor cancels them (no Confirm)
   Decisions: PaymentRow[];   // rows carrying a pending edit / ungive to approve or reject
@@ -135,7 +134,6 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
   loading: boolean = false;
 
   pendingReversals: any[] = [];
-  pendingHandovers: any[] = [];
   outstanding: any[] = [];
   outstandingLoaded = false;
   cashView: 'pa' | 'all' = 'pa';
@@ -197,7 +195,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
 
     this.load();
     this.loadPendingReversals();
-    this.loadPendingHandovers();
+    this.loadOutstanding();
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -694,12 +692,11 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
     );
   }
 
-  loadPendingHandovers() {
+  loadOutstanding() {
     if (!this.doctorId) { return; }
     this.paService.getOutstanding(this.doctorId).subscribe(
       res => {
         if (res && res.IsSuccess && res.ResponseData) {
-          this.pendingHandovers = res.ResponseData.PendingHandovers || [];
           this.outstanding = res.ResponseData.Outstanding || [];
           this.outstandingLoaded = true;
           this.buildCards();
@@ -722,85 +719,6 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
     if (o) { return this.plainPaName(o.PaName); }
     const r = this.allRows.find(x => x.PaId === paId && !!x.PaName);
     return r ? this.plainPaName(r.PaName) : '';
-  }
-
-  getPendingHandoverForPa(paId: number): any {
-    return this.pendingHandovers.find(h => h.PaId === paId) || null;
-  }
-
-  get panelPendingHandover(): any {
-    if (!this.selectedPaId) { return null; }
-    return this.getPendingHandoverForPa(this.selectedPaId);
-  }
-
-  // The cash must be counted before it is accepted: the entered amount has to equal what the PA
-  // declared. A different amount is never partly accepted; the doctor sends it back instead.
-  async confirmHandover(h: any) {
-    const alert = await this.alertController.create({
-      header: 'Cash Received',
-      subHeader: this.paName(h.PaId),
-      message: `The PA says Rs ${h.Amount}. Count the cash and enter what you actually received.`,
-      inputs: [{ name: 'counted', type: 'number', placeholder: 'Amount counted (Rs)' }],
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Confirm',
-          handler: (data) => {
-            const counted = Number(data.counted);
-            if (data.counted === '' || isNaN(counted)) {
-              this.toastService.create('Enter the amount you counted', 'warning');
-              return false;
-            }
-            if (counted !== Number(h.Amount)) {
-              this.toastService.create(`Counted Rs ${counted} does not match Rs ${h.Amount}. Use Send back to return it to the PA.`, 'danger');
-              return false;
-            }
-            this.paService.confirmHandover(h.Id, this.doctorId, counted).subscribe(
-              res => {
-                if (res && res.IsSuccess) {
-                  this.toastService.create('Handover confirmed', 'success');
-                  this.loadPendingHandovers();
-                  this.load();
-                } else {
-                  this.toastService.create((res && res.Message) || 'Failed', 'danger');
-                }
-              },
-              () => this.toastService.create('Failed to confirm', 'danger')
-            );
-          }
-        }
-      ]
-    });
-    await alert.present();
-  }
-
-  async rejectHandover(h: any) {
-    const alert = await this.alertController.create({
-      header: 'Send back to PA',
-      subHeader: this.paName(h.PaId),
-      message: `Rs ${h.Amount} will go back to the PA as not handed over.`,
-      inputs: [{ name: 'note', type: 'text', placeholder: 'Reason (optional)' }],
-      buttons: [
-        { text: 'Cancel', role: 'cancel' },
-        {
-          text: 'Reject',
-          handler: (data) => {
-            this.paService.rejectHandover(h.Id, data.note || '', this.doctorId).subscribe(
-              res => {
-                if (res && res.IsSuccess) {
-                  this.toastService.create('Sent back to the PA', 'warning');
-                  this.loadPendingHandovers();
-                } else {
-                  this.toastService.create(res.Message || 'Failed', 'danger');
-                }
-              },
-              () => this.toastService.create('Failed to reject', 'danger')
-            );
-          }
-        }
-      ]
-    });
-    await alert.present();
   }
 
   async confirmApproveReversal(reversal: any) {
@@ -905,7 +823,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
                 loading.dismiss();
                 if (res && res.IsSuccess) {
                   this.toastService.create('Adjustment applied', 'success');
-                  this.loadPendingHandovers();
+                  this.loadOutstanding();
                 } else {
                   this.toastService.create((res && res.Message) || 'Failed', 'danger');
                 }
@@ -1067,7 +985,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
     const card = (paId: number, name: string): PaCard => {
       if (!byPa[paId]) {
         byPa[paId] = { PaId: paId, PaName: this.paName(paId) || this.plainPaName(name) || ('PA ' + paId), Holds: this.holdsFor(paId),
-          Handovers: [], Invoices: [], Deleted: [], Decisions: [], DirectSales: [], AwaitingInvoice: 0 };
+          Invoices: [], Deleted: [], Decisions: [], DirectSales: [], AwaitingInvoice: 0 };
       }
       return byPa[paId];
     };
@@ -1085,9 +1003,6 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
         card(r.PaId, r.PaName).Invoices.push(r);
       }
     });
-    this.pendingHandovers
-      .filter(h => (!this.selectedPaId || h.PaId === this.selectedPaId) && (!this.selectedClinicId || h.ClinicId === this.selectedClinicId))
-      .forEach(h => card(h.PaId, '').Handovers.push(h));
     if (!this.scopedView) {
       this.outstanding
         .filter(o => (!this.selectedPaId || o.PaId === this.selectedPaId) && this.holdsFor(o.PaId) > 0)

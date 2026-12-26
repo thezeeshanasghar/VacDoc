@@ -31,10 +31,6 @@ const routes: Routes = [
     loadChildren: () => import('./reporting/reporting.module').then(m => m.ReportingPageModule)
   },
   {
-    path: 'cash-handover',
-    loadChildren: () => import('../personal-assistant/cash-handover/cash-handover.module').then(m => m.CashHandoverPageModule)
-  },
-  {
     path: 'sales-collection',
     loadChildren: () => import('./sales-collection/sales-collection.module').then(m => m.SalesCollectionPageModule)
   }
