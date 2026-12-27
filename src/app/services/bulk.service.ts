@@ -43,8 +43,17 @@ export class BulkService extends BaseService {
       .pipe(catchError(this.handleError));
   }
 
-  getInvoiceStatus(childId: number, doctorId: number, invoiceDate: string): Observable<any> {
-    const url = `${this.API_BULK}schedule/invoice-status?childId=${childId}&doctorId=${doctorId}&invoiceDate=${invoiceDate}`;
+  // Doctor only. The doses stay given; the visit goes back to "no invoice".
+  voidInvoice(doctorId: number, childId: number, scheduleIds: number[]): Observable<any> {
+    const url = `${this.API_BULK}schedule/void-invoice`;
+    return this.http
+      .put(url, { DoctorId: doctorId, ChildId: childId, ScheduleIds: scheduleIds }, this.httpOptions)
+      .pipe(catchError(this.handleError));
+  }
+
+  getInvoiceStatus(childId: number, doctorId: number, invoiceDate: string, invoiceSubmissionId?: number): Observable<any> {
+    const url = `${this.API_BULK}schedule/invoice-status?childId=${childId}&doctorId=${doctorId}&invoiceDate=${invoiceDate}`
+      + (invoiceSubmissionId ? `&invoiceSubmissionId=${invoiceSubmissionId}` : '');
     return this.http.get(url, this.httpOptions).pipe(catchError(this.handleError));
   }
 }

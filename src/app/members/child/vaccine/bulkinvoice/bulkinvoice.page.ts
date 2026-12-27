@@ -14,6 +14,7 @@ import { Platform } from '@ionic/angular';
 import { ClinicService } from "src/app/services/clinic.service";
 import { PaService } from "src/app/services/pa.service";
 import { AuthSession } from 'src/app/services/auth-session';
+import { openPdfTab, openWaitingTab } from 'src/app/shared/pdf-tab';
 import { today, parseDay, toLegacyDay } from 'src/app/shared/time';
 @Component({
   selector: "app-bulk",
@@ -29,6 +30,7 @@ export class BulkInvoicePage implements OnInit {
   bulkData: any;
   fg: FormGroup;
   consultationfee: number = 0;
+  private visitFeeLoaded = false; // the saved fee wins over the clinic's usual fee, whichever arrives first
   private readonly API_VACCINE = `${environment.BASE_URL}`
   BrandIds = [];
   usertype: any;
@@ -77,7 +79,7 @@ export class BulkInvoicePage implements OnInit {
   ngOnInit() {
     this.storage.get(environment.DOCTOR_Id).then(val => {
       this.doctorId = val;
-      this.loadInvoiceStatus();
+      this.loadInvoiceStatus(); // needs the doses too: runs again when getBulk() has them
       this.loadInvoiceWarning();
     });
     this.storage.get(environment.CLINIC_Id).then(val => { this.clinicId = val; });
@@ -107,9 +109,13 @@ export class BulkInvoicePage implements OnInit {
   }
 
   loadInvoiceStatus() {
-    if (!this.doctorId || !this.childId || !this.currentDate) { return; }
-    const dateStr = parseDay(this.currentDate);
-    this.bulkService.getInvoiceStatus(this.childId, this.doctorId, dateStr).subscribe({
+    if (!this.doctorId || !this.childId || !this.bulkData) { return; }
+    // The status is kept by GIVEN date (the route holds the due date), and only a visit with its own
+    // invoice has one: another visit given the same day must not answer for this one.
+    const linked = this.bulkData.find((x: any) => !!x.InvoiceSubmissionId);
+    const givenDay = this.resolveInvoiceDate();
+    if (!linked || !givenDay) { this.invoiceStatus = { isSubmitted: false, editCount: 0, canEdit: true }; return; }
+    this.bulkService.getInvoiceStatus(this.childId, this.doctorId, givenDay, linked.InvoiceSubmissionId).subscribe({
       next: (res: any) => { this.invoiceStatus = res || { isSubmitted: false, editCount: 0, canEdit: true }; },
       error: () => {}
     });
@@ -181,9 +187,13 @@ export class BulkInvoicePage implements OnInit {
   // today. If no invoice exists yet (new visit), the clinic default stands.
   loadConsultationFeeForVisit() {
     if (!this.childId || !this.bulkData || this.bulkData.length === 0) { return; }
+    // Only this visit's own invoice may answer: another visit given the same day would put its fee here (even 0).
+    const linked = this.bulkData.find((x: any) => !!x.InvoiceSubmissionId);
+    if (!linked) { return; }
     const dateStr = this.resolveInvoiceDateForDisplay();
-    this.invoiceService.getConsultationFeeForVisit(Number(this.childId), dateStr).subscribe(res => {
+    this.invoiceService.getConsultationFeeForVisit(Number(this.childId), dateStr, linked.InvoiceSubmissionId).subscribe(res => {
       if (res && res.IsSuccess) {
+        this.visitFeeLoaded = true;
         this.fg.controls['ConsultationFee'].setValue(res.ResponseData);
         this.fg.controls['IsConsultationFee'].setValue(true);
       }
@@ -200,7 +210,7 @@ export class BulkInvoicePage implements OnInit {
       this.storage.set(environment.CLINIC_Id, clinic.Id);
     }
 
-    if (clinic.ConsultationFee != null) {
+    if (clinic.ConsultationFee != null && !this.visitFeeLoaded) {
       this.fg.controls['ConsultationFee'].setValue(clinic.ConsultationFee);
     }
   }
@@ -246,6 +256,7 @@ export class BulkInvoicePage implements OnInit {
               this.getAmount(item.Id, item.Dose.Id, this.childId);
           });
           this.loadConsultationFeeForVisit();
+          this.loadInvoiceStatus();
         } else {
           this.toastService.create(res.Message, "danger");
         }
@@ -386,21 +397,25 @@ export class BulkInvoicePage implements OnInit {
       this.toastService.create(e.message, "danger");
       return;
     }
+    // Open the tab now, while this is still the user's tap: after the save the browser would block it.
+    const tab = this.inBrowser() ? openWaitingTab() : null;
+    const closeTab = () => { if (tab && !tab.closed) { tab.close(); } };
     const loading = await this.loadingController.create({ message: "Loading" });
     await loading.present();
     this.bulkService.updateVaccineInvoice(dto).subscribe(
       (res: any) => {
         if (res.IsSuccess) {
           loading.dismiss();
-          this.loadInvoiceStatus();
-          this.download(this.childId, this.currentDate, this.consultationfee);
+          this.download(this.childId, this.currentDate, this.consultationfee, tab);
           this.router.navigate(["/members/child/vaccine/" + this.childId]);
         } else {
+          closeTab();
           loading.dismiss();
           this.toastService.create(res.Message, "danger");
         }
       },
       (err: any) => {
+        closeTab();
         loading.dismiss();
         this.toastService.create(err, "danger");
       }
@@ -425,12 +440,16 @@ getAmount(id: string, doseId: string, childId: string) {
 //   return Array.isArray(this.bulkData) && this.bulkData.some(bulk => !!bulk.InvoiceId);
 // }
 
-  download(id, date, fee) {
+  private inBrowser(): boolean { return this.platform.is('desktop') || this.platform.is('mobileweb'); }
+
+  download(id, date, fee, tab: Window | null) {
     const formattedDate = parseDay(date); // Use the provided date instead of today's date
 
-    if (this.platform.is('desktop') || this.platform.is('mobileweb')) {
-      const url = AuthSession.withToken(`${this.API_VACCINE}child/${id}/${formattedDate}/${formattedDate}/${fee}/Verify-Invoice-PDF`);
-      window.open(url);
+    if (this.inBrowser()) {
+      const url = `${this.API_VACCINE}child/${id}/${formattedDate}/${formattedDate}/${fee}/Verify-Invoice-PDF`;
+      openPdfTab(url, tab).then(why => {
+        if (why) { this.toastService.create('Invoice saved, but no PDF: ' + (why === 'missing' ? 'the server did not find this visit.' : why), 'danger'); }
+      });
     } else {
       var request: DownloadRequest = {
         // Issue-Invoice-PDF = signed-in issuing route with the 4 segments the API expects. Not

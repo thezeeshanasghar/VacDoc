@@ -21,6 +21,7 @@ import { PdfOptionsPopoverComponent } from "./pdf-options-popover/pdf-options-po
 import { AuthSession } from 'src/app/services/auth-session';
 import { PaymentProofService, shrinkImage } from 'src/app/services/payment-proof.service';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
+import { openPdfTab } from 'src/app/shared/pdf-tab';
 import { today, dayOf, parseDay, diffDays, toLegacyDay, dayFromPicker, formatInstant, addMonths, addYears, addDays as dayAdd } from 'src/app/shared/time';
 
 @Component({
@@ -382,6 +383,13 @@ export class VaccinePage {
     const rows = (data || []).filter(v => !(v && v.IsDisease));
     return rows.length > 0 && rows.every(v => this.isOhfDose(v));
   }
+  // CHARGE FEE: a PA or manager only for doses given today; past dates (old records being entered)
+  // are the doctor's alone. The API refuses it too (INVOICE_FLOW_SPEC.md 4a).
+  canChargeFee(data: any[]): boolean {
+    if (this.usertype === 'DOCTOR') { return true; }
+    const rows = (data || []).filter(v => v && v.IsDone && !v.IsDisease);
+    return rows.length > 0 && rows.every(v => !!v.GivenDate && parseDay(v.GivenDate) === today());
+  }
   // Every given dose on this date is a disease record: nothing was administered, so the
   // card must offer neither INVOICE nor CHARGE FEE.
   isDiseaseOnlyGroup(data: any[]): boolean {
@@ -596,16 +604,19 @@ export class VaccinePage {
           const fee = this.invoiceAmountMap[date] || 0;
           this.downloadInvoicePdf(this.childId, date, fee);
         }
-      },
-      {
+      }
+    ];
+    if (!this.isStage(groupVaccines, date, 4) || this.canOverridePaidInvoice(date)) {
+      buttons.push({
         text: 'Edit & regenerate',
         icon: 'create-outline',
         handler: () => {
           this.router.navigate([`/members/child/vaccine/${this.childId}/bulkinvoice/${date}`]);
         }
-      }
-    ];
-    if (this.usertype === 'DOCTOR') {
+      });
+    }
+    // Unpaid only: the API refuses to void an invoice that has a payment or a confirmed cash record.
+    if (this.usertype === 'DOCTOR' && this.isStage(groupVaccines, date, 3)) {
       buttons.push({
         text: 'Void invoice',
         icon: 'close-circle-outline',
@@ -634,14 +645,8 @@ export class VaccinePage {
 
     const url = `${this.API_VACCINE}child/${id}/${formattedDate}/invoice-file`;
     if (this.platform.is('desktop') || this.platform.is('mobileweb')) {
-      fetch(url, { headers: AuthSession.token ? { Authorization: 'Bearer ' + AuthSession.token } : {} }).then(res => {
-        if (!res.ok) {
-          this.toastService.create('No invoice PDF has been generated yet for this visit.', 'danger');
-          return;
-        }
-        window.open(AuthSession.withToken(url));
-      }).catch(() => {
-        this.toastService.create('No invoice PDF has been generated yet for this visit.', 'danger');
+      openPdfTab(url).then(why => {
+        if (why) { this.toastService.create(why === 'missing' ? 'No invoice PDF has been generated yet for this visit.' : why, 'danger'); }
       });
     } else {
       const request: DownloadRequest = {
@@ -663,6 +668,24 @@ export class VaccinePage {
     }
   }
 
+  private async voidInvoice(groupVaccines: any[]) {
+    const loading = await this.loadingController.create({ message: 'Voiding invoice' });
+    await loading.present();
+    const ids = groupVaccines.filter(v => v.IsDone).map(v => v.Id);
+    this.bulkService.voidInvoice(this.doctorId, Number(this.childId), ids).subscribe(
+      res => {
+        loading.dismiss();
+        const ok = !!(res && res.IsSuccess);
+        this.toastService.create((res && res.Message) || 'Could not void the invoice.', ok ? 'success' : 'danger');
+        if (ok) { this.getVaccination(); }
+      },
+      () => {
+        loading.dismiss();
+        this.toastService.create('Could not void the invoice. Check your connection and try again.', 'danger');
+      }
+    );
+  }
+
   async confirmVoidInvoice(groupVaccines: any[], date: string) {
     const alert = await this.alertController.create({
       header: 'Void this invoice?',
@@ -676,10 +699,7 @@ export class VaccinePage {
           text: 'VOID',
           cssClass: 'alert-btn-danger',
           handler: () => {
-            // Locally reflect the reverse transition (stage 3 → 2). The backend
-            // invoice is regenerated/rebuilt on the next invoice action.
-            this.invoiceExistsMap[date] = false;
-            this.cdr.detectChanges();
+            this.voidInvoice(groupVaccines);
           }
         }
       ]
@@ -1772,6 +1792,13 @@ removal(type: string){
     const byInvoiceId: Array<{ date: string; invoiceId: number }> = [];
     const byDateFallback: Array<{ date: string; givenDateStr: string }> = [];
 
+    // Given days that already belong to a linked invoice. The date lookup below answers for the day, not
+    // the visit, so on such a day it would show another visit's invoice on this one.
+    const linkedDays = new Set<string>();
+    doneDates.forEach(date => grouped[date].forEach((v: any) => {
+      if (v.IsDone && v.InvoiceSubmissionId && v.GivenDate) { linkedDays.add(this.toInvoiceDateStr(v.GivenDate)); }
+    }));
+
     doneDates.forEach(date => {
       const group: any[] = grouped[date];
       const doneDoses = group.filter((v: any) => v.IsDone);
@@ -1800,7 +1827,7 @@ removal(type: string){
           .map((v: any) => this.toInvoiceDateStr(v.GivenDate))
           .filter((d: string | null) => !!d)
       ));
-      givenDateStrs.forEach(givenDateStr => byDateFallback.push({ date, givenDateStr }));
+      givenDateStrs.filter(d => !linkedDays.has(d)).forEach(givenDateStr => byDateFallback.push({ date, givenDateStr }));
     });
 
     // Dedupe repeated invoice-ID lookups (the same invoice can back multiple dose dates)
@@ -1830,6 +1857,7 @@ removal(type: string){
         }
         // PKT/UTC midnight boundary fallback
         const prevStr = dayAdd(givenDateStr, -1);
+        if (linkedDays.has(prevStr)) { return; }
         const res2 = await this.invoiceService.getInvoiceTotal(childId, prevStr).toPromise();
         if (res2 && res2.IsSuccess) {
           this.invoiceExistsMap[date] = true;
@@ -1852,20 +1880,21 @@ removal(type: string){
       grouped[date].some((v: any) => v.IsDone)
     );
 
-    const lookups: Array<{ date: string; givenDateStr: string }> = [];
+    const lookups: Array<{ date: string; givenDateStr: string; invoiceId: number }> = [];
     doneDates.forEach(date => {
       const group: any[] = grouped[date];
       const doneVaccine = group.find(function(v: any) { return v.IsDone && v.GivenDate; });
       if (!doneVaccine) { return; }
       const givenDateStr = this.toInvoiceDateStr(doneVaccine.GivenDate);
       if (!givenDateStr) { return; }
-      lookups.push({ date, givenDateStr });
+      const linked = group.find(function(v: any) { return v.IsDone && v.InvoiceSubmissionId; });
+      lookups.push({ date, givenDateStr, invoiceId: linked ? linked.InvoiceSubmissionId : 0 });
     });
 
     // Fired concurrently (Promise.all) instead of one-at-a-time, same batching
     // approach as loadInvoiceExistence()/submitPayment() — one detectChanges at the end.
-    await Promise.all(lookups.map(({ date, givenDateStr }) =>
-      this.bulkService.getInvoiceStatus(Number(this.childId), this.doctorId, givenDateStr).toPromise()
+    await Promise.all(lookups.map(({ date, givenDateStr, invoiceId }) =>
+      this.bulkService.getInvoiceStatus(Number(this.childId), this.doctorId, givenDateStr, invoiceId).toPromise()
         .then(res => { if (res) { this.invoiceStatusMap[date] = res; } })
         .catch(() => {})
     ));
@@ -1879,6 +1908,12 @@ removal(type: string){
   // (own action, same PKT calendar day, under the existing count caps) — this
   // mirrors ScheduleController.cs Update()/updateInvoice() server-side checks,
   // it does not relax them; a stale client guess still gets rejected server-side.
+  // The receipt icon stays on a paid visit for a PA with the invoice permission, so the PDF can always be
+  // downloaded again. Editing inside the menu keeps its own limits below.
+  canOpenPaidInvoiceMenu(date: string): boolean {
+    return this.canOverridePaidInvoice(date) || (this.usertype === 'PA' && this.canInvoice);
+  }
+
   canOverridePaidInvoice(date: string): boolean {
     if (this.usertype === 'DOCTOR') { return true; }
     if (this.usertype === 'MANAGER') {

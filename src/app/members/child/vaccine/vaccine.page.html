@@ -133,7 +133,7 @@
             </ng-container>
             <ng-container *ngIf="isStage(item.value, item.key, 2) && !isEpiHistoricalGroup(item.value) && isOhfGroup(item.value) && !isDiseaseOnlyGroup(item.value)">
               <button
-                *ngIf="canInvoice"
+                *ngIf="canInvoice && canChargeFee(item.value)"
                 class="stage-btn stage-btn--fee"
                 [routerLink]="['/members/child/vaccine', childId, 'bulkinvoice', item.key]"
                 [queryParams]="{ feeOnly: 1 }"
@@ -171,7 +171,7 @@
             <!-- STAGE 4: PAID — read-only history, except a quiet override for the
                  doctor (always) or the PA who submitted the invoice, same day,
                  unedited (spec §3.4a). No GIVE/PAYMENT controls either way. -->
-            <ng-container *ngIf="isStage(item.value, item.key, 4) && canOverridePaidInvoice(item.key)">
+            <ng-container *ngIf="isStage(item.value, item.key, 4) && canOpenPaidInvoiceMenu(item.key)">
               <button
                 class="grp-icobtn grp-icobtn--invoice"
                 (click)="openInvoiceMenu($event, item.value, item.key)"
