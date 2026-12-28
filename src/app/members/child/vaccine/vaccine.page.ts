@@ -21,7 +21,7 @@ import { PdfOptionsPopoverComponent } from "./pdf-options-popover/pdf-options-po
 import { AuthSession } from 'src/app/services/auth-session';
 import { PaymentProofService, shrinkImage } from 'src/app/services/payment-proof.service';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
-import { openPdfTab } from 'src/app/shared/pdf-tab';
+import { downloadPdf } from 'src/app/shared/pdf-download';
 import { today, dayOf, parseDay, diffDays, toLegacyDay, dayFromPicker, formatInstant, addMonths, addYears, addDays as dayAdd } from 'src/app/shared/time';
 
 @Component({
@@ -645,7 +645,7 @@ export class VaccinePage {
 
     const url = `${this.API_VACCINE}child/${id}/${formattedDate}/invoice-file`;
     if (this.platform.is('desktop') || this.platform.is('mobileweb')) {
-      openPdfTab(url).then(why => {
+      downloadPdf(url).then(why => {
         if (why) { this.toastService.create(why === 'missing' ? 'No invoice PDF has been generated yet for this visit.' : why, 'danger'); }
       });
     } else {

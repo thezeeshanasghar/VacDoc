@@ -14,7 +14,7 @@ import { Platform } from '@ionic/angular';
 import { ClinicService } from "src/app/services/clinic.service";
 import { PaService } from "src/app/services/pa.service";
 import { AuthSession } from 'src/app/services/auth-session';
-import { openPdfTab, openWaitingTab } from 'src/app/shared/pdf-tab';
+import { downloadPdf } from 'src/app/shared/pdf-download';
 import { today, parseDay, toLegacyDay } from 'src/app/shared/time';
 @Component({
   selector: "app-bulk",
@@ -397,25 +397,22 @@ export class BulkInvoicePage implements OnInit {
       this.toastService.create(e.message, "danger");
       return;
     }
-    // Open the tab now, while this is still the user's tap: after the save the browser would block it.
-    const tab = this.inBrowser() ? openWaitingTab() : null;
-    const closeTab = () => { if (tab && !tab.closed) { tab.close(); } };
     const loading = await this.loadingController.create({ message: "Loading" });
     await loading.present();
     this.bulkService.updateVaccineInvoice(dto).subscribe(
       (res: any) => {
         if (res.IsSuccess) {
-          loading.dismiss();
-          this.download(this.childId, this.currentDate, this.consultationfee, tab);
-          this.router.navigate(["/members/child/vaccine/" + this.childId]);
+          // "Loading" stays up until the PDF is saved, so nobody taps Save again while the server makes it.
+          this.download(this.childId, this.currentDate, this.consultationfee).then(() => {
+            loading.dismiss();
+            this.router.navigate(["/members/child/vaccine/" + this.childId]);
+          });
         } else {
-          closeTab();
           loading.dismiss();
           this.toastService.create(res.Message, "danger");
         }
       },
       (err: any) => {
-        closeTab();
         loading.dismiss();
         this.toastService.create(err, "danger");
       }
@@ -442,12 +439,12 @@ getAmount(id: string, doseId: string, childId: string) {
 
   private inBrowser(): boolean { return this.platform.is('desktop') || this.platform.is('mobileweb'); }
 
-  download(id, date, fee, tab: Window | null) {
+  download(id, date, fee): Promise<void> {
     const formattedDate = parseDay(date); // Use the provided date instead of today's date
 
     if (this.inBrowser()) {
       const url = `${this.API_VACCINE}child/${id}/${formattedDate}/${formattedDate}/${fee}/Verify-Invoice-PDF`;
-      openPdfTab(url, tab).then(why => {
+      return downloadPdf(url).then(why => {
         if (why) { this.toastService.create('Invoice saved, but no PDF: ' + (why === 'missing' ? 'the server did not find this visit.' : why), 'danger'); }
       });
     } else {
@@ -472,6 +469,7 @@ getAmount(id: string, doseId: string, childId: string) {
           console.error(error);
           this.toastService.create('Invoice could not be downloaded. Tap Save & Download again.', 'danger');
         });
+      return Promise.resolve();
     }
   }
 }
