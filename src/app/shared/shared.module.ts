@@ -7,11 +7,12 @@ import { Number2WeekPipe } from './number2-week.pipe';
 import { DateInputComponent } from './date-input/date-input.component';
 
 import { ScheduleVisitComponent } from './schedule-visit/schedule-visit.component';
+import { ReassignSheetComponent } from './reassign-sheet/reassign-sheet.component';
 import { InstantPipe, DayPipe } from './time';
 import { AppLoginComponent } from './app-login/app-login.component';
 
 @NgModule({
-  declarations: [Number2WeekPipe, DateInputComponent, ScheduleVisitComponent, InstantPipe, DayPipe, AppLoginComponent],
+  declarations: [Number2WeekPipe, DateInputComponent, ScheduleVisitComponent, ReassignSheetComponent, InstantPipe, DayPipe, AppLoginComponent],
   entryComponents: [AppLoginComponent],
   imports: [
     CommonModule,
@@ -24,7 +25,8 @@ import { AppLoginComponent } from './app-login/app-login.component';
     DayPipe,
     Number2WeekPipe,
     DateInputComponent,
-    ScheduleVisitComponent
+    ScheduleVisitComponent,
+    ReassignSheetComponent
   ]
 })
 export class SharedModule { }

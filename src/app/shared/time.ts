@@ -158,3 +158,10 @@ export class InstantPipe implements PipeTransform {
 export class DayPipe implements PipeTransform {
   transform(v: any, fmt?: string): string { return formatDay(v, fmt || 'dd MMM yyyy'); }
 }
+
+/** "16:00" as "4:00 pm". A wall time, so no time zone is involved. '' stays ''. */
+export function clock12(hm: string): string {
+  if (!hm) { return ''; }
+  const h = Number(hm.slice(0, 2));
+  return (h % 12 || 12) + hm.slice(2, 5) + (h < 12 ? ' am' : ' pm');
+}

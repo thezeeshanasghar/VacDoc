@@ -1,4 +1,5 @@
 import { ScheduleVisitModel, emptyVisit, visitPayload, rememberArea } from 'src/app/shared/schedule-visit/schedule-visit.component';
+import { ReassignPreset } from 'src/app/shared/reassign-sheet/reassign-sheet.component';
 import { Component, OnInit, ViewChild, ChangeDetectorRef } from "@angular/core";
 import { LoadingController, IonContent, PopoverController, ActionSheetController, ModalController } from "@ionic/angular";
 import { VaccineService } from "src/app/services/vaccine.service";
@@ -13,6 +14,7 @@ import { Storage } from '@ionic/storage';
 import { Platform } from '@ionic/angular';
 import { FormBuilder, FormGroup } from "@angular/forms";
 import { PaService } from "src/app/services/pa.service";
+import { BookingService } from "src/app/services/booking.service";
 import { ManagerService } from "src/app/services/manager.service";
 import { InvoiceService } from "src/app/services/invoice.service";
 import { AuditPopoverComponent } from "./audit-popover/audit-popover.component";
@@ -22,7 +24,7 @@ import { AuthSession } from 'src/app/services/auth-session';
 import { PaymentProofService, shrinkImage } from 'src/app/services/payment-proof.service';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { downloadPdf } from 'src/app/shared/pdf-download';
-import { today, dayOf, parseDay, diffDays, toLegacyDay, dayFromPicker, formatInstant, addMonths, addYears, addDays as dayAdd } from 'src/app/shared/time';
+import { clock12, formatDay, today, dayOf, parseDay, diffDays, toLegacyDay, dayFromPicker, formatInstant, addMonths, addYears, addDays as dayAdd } from 'src/app/shared/time';
 
 @Component({
   selector: "app-vaccine",
@@ -75,19 +77,22 @@ export class VaccinePage {
   // Every assignment is its own entity (one per pressed vaccine group): the page holds ALL of this
   // child's open assignments and resolves each date-group against the assignment that pins it.
   childAssignments: any[] = [];
-  pendingReassignAsg: any = null;
   activeAssignmentLoading: boolean = false;
-  reassignPopupOpen: boolean = false;
   paGuidelines: string = '';
   paTargetDate: string = '';
   assignVisit: ScheduleVisitModel = emptyVisit();
-  // Reassign sheet: starts from the current assignment's visit; a home booking stays scheduled.
-  reassignVisit: ScheduleVisitModel = emptyVisit();
-  reassignVisitForced = false;
+  // Home booking on the Assign sheet, and whether this visit is for it.
+  assignBooking: any = null;
+  forBooking = false;
+  private homeBookings: any[] = [];
+  // Reassign sheet (app-reassign-sheet): open while reassignAsg is set.
+  reassignAsg: any = null;
+  reassignPreset: ReassignPreset = null;
+  reassignBookingId: number = null;
+  reassignGiven = false;
   pendingAssignPA: any = null;
   pendingAssignScheduleIds: number[] = [];
   pendingAssignGroupIds: number[] = [];
-  pendingReassignPA: any = null;
   paymentPopupOpen: boolean = false;
 
   // Online payment screenshot (PA login, ONLINE_PAYMENT_PROOF_SPEC.md). Off until the server says Enabled.
@@ -169,6 +174,7 @@ export class VaccinePage {
     private cdr: ChangeDetectorRef,
     private proofService: PaymentProofService,
     private sanitizer: DomSanitizer,
+    private bookingService: BookingService,
   ) {
     this.type = '';
   }
@@ -253,9 +259,11 @@ export class VaccinePage {
         this.doctorId = user.DoctorId ? Number(user.DoctorId) : null;
         this.storage.get(environment.ON_CLINIC).then(clinic => {
           this.clinicId = clinic ? Number(clinic.Id) : null;
-          if (this.clinicId) {
-            this.paService.getPAsForClinic(this.clinicId).subscribe(res => {
-              if (res && res.IsSuccess) { this.clinicPAs = res.ResponseData || []; }
+          // Every active PA of the doctor, not only the online clinic's (owner, 2026-12-28).
+          if (this.doctorId) {
+            this.paService.getPAsForDoctor(this.doctorId).subscribe(res => {
+              this.clinicPAs = (res || []).filter((p: any) => p.IsActive !== false);
+              this.loadHomeBookings();
             });
           }
           this.loadActiveAssignment();
@@ -290,11 +298,44 @@ export class VaccinePage {
   // since Manager has no ON_CLINIC storage concept to read clinicId from up front (unlike
   // Doctor, whose "online clinic" is fixed and known before the page even loads).
   private loadClinicPAsForManager(clinicId: number) {
-    if (!clinicId || this.clinicPAs.length > 0) { return; }
+    if (!clinicId) { return; }
+    if (this.clinicPAs.length > 0) { this.loadHomeBookings(); return; }   // a booking may be gone or taken since the last visit
     this.clinicId = clinicId;
     this.paService.getPAsForClinic(clinicId).subscribe(res => {
       if (res && res.IsSuccess) { this.clinicPAs = res.ResponseData || []; }
+      this.loadHomeBookings();
     });
+  }
+
+  // The child's home bookings that wait for a PA. The Assign sheet shows the one nearest to the group, so the
+  // parent's date, address and note go with the visit (PA_ASSIGN_FIXES_SPEC.md R2). ?booking= is the booking the
+  // doctor came from on the Bookings page. A failed read leaves the sheet as it was: the server still links it.
+  private loadHomeBookings() {
+    if (!this.doctorId || !this.childId || this.clinicPAs.length === 0) { return; }
+    const from = Number(this.route.snapshot.queryParamMap.get('booking') || 0);
+    this.bookingService.getByDoctor(this.doctorId, from ? null : 'Pending', 'HomeBooked').subscribe(res => {
+      const all: any[] = (res && res.IsSuccess && res.ResponseData) ? res.ResponseData : [];
+      this.homeBookings = all.filter((b: any) => b.ChildId === Number(this.childId) && !b.PaName
+        && (b.Status === 'Pending' || (b.Status === 'Confirmed' && b.Id === from)));
+    }, () => { this.homeBookings = []; });
+  }
+
+  // Which booking a press of the person icon is for: the one the doctor came from, else the nearest day.
+  private bookingForGroup(groupVaccines: any[]): any {
+    const from = Number(this.route.snapshot.queryParamMap.get('booking') || 0);
+    const chosen = this.homeBookings.find((b: any) => b.Id === from);
+    if (chosen || this.homeBookings.length === 0) { return chosen || null; }
+    const day = groupVaccines && groupVaccines.length ? parseDay(groupVaccines[0].Date) : today();
+    const gap = (b: any) => b.PreferredDate ? Math.abs(diffDays(day, parseDay(b.PreferredDate))) : 9999;
+    return this.homeBookings.slice().sort((x: any, y: any) => gap(x) - gap(y))[0];
+  }
+
+  // Tick or untick "For the home booking": the parent's date and a home visit, or a plain assignment.
+  setForBooking(on: boolean) {
+    this.forBooking = on;
+    const asked = this.assignBooking && this.assignBooking.PreferredDate ? parseDay(this.assignBooking.PreferredDate) : '';
+    this.paTargetDate = on && asked && asked >= today() ? asked : today();
+    this.assignVisit = emptyVisit();
   }
 
   handleSkipClick(event: Event, id: number, doseName: string) {
@@ -1427,6 +1468,14 @@ removal(type: string){
     return a ? (a.PaName || '') : '';
   }
 
+  // "Home visit Thu 31 Dec, 4:00 pm" under the vaccines of a group that is with a PA.
+  paVisitLine(vaccines: any[]): string {
+    const a = this.assignmentForGroup(vaccines);
+    if (!a || !a.TargetDate) { return ''; }
+    return (a.IsScheduledVisit ? 'Home visit ' : 'Visit ') + formatDay(String(a.TargetDate).slice(0, 10), 'EEE dd MMM')
+      + (a.IsScheduledVisit && a.WindowStart ? ', ' + clock12(a.WindowStart) : '');
+  }
+
   // PA viewer: this group's own assignment while it can still be marked done / is handed off.
   paOpenAssignmentForGroup(vaccines: any[]): any {
     if (this.usertype !== 'PA') return null;
@@ -1449,14 +1498,14 @@ removal(type: string){
       header: asg.PaName || 'Assignment',
       subHeader: 'Assignment for this group',
       buttons: [
-        { text: 'Reassign to another PA', handler: () => { action = 'reassign'; } },
+        { text: 'Reassign (PA, date or time)', handler: () => { action = 'reassign'; } },
         { text: 'Cancel this assignment', handler: () => { action = 'cancel'; } },
         { text: 'Close', role: 'cancel' }
       ]
     });
     await alert.present();
     await alert.onDidDismiss();
-    if (action === 'reassign') { this.openReassignPopup(asg); }
+    if (action === 'reassign') { this.openReassignPopup(asg, vaccines); }
     else if (action === 'cancel') { this.confirmCancelAssignment(asg); }
   }
 
@@ -1728,12 +1777,17 @@ removal(type: string){
   openAssignPopup(groupVaccines: any[]) {
     if (this.assigningPA) { return; }
     if (this.clinicPAs.length === 0) {
-      this.toastService.create('No PAs assigned to this clinic', 'warning');
+      this.toastService.create('No active PAs', 'warning');
       return;
     }
     this.paGuidelines = '';
-    this.paTargetDate = today();
-    this.assignVisit = emptyVisit();
+    this.assignBooking = this.bookingForGroup(groupVaccines);
+    // On by default when there is something to give, or it was given today or yesterday (same rule as the server):
+    // a PA sent to collect for an old visit is not going for the new booking.
+    this.setForBooking(!!this.assignBooking && (groupVaccines || []).some((v: any) => {
+      const given = v.IsDone ? parseDay(v.GivenDate) : '';
+      return !v.IsDone || !given || diffDays(today(), given) <= 1;
+    }));
     this.pendingAssignPA = null;
     // Undone schedule IDs in this date-group only — pinned to the new assignment
     // via PAAssignmentSchedule at creation time, no later re-inference.
@@ -1759,6 +1813,7 @@ removal(type: string){
   closeAssignPopup() {
     this.assignPopupOpen = false;
     this.pendingAssignPA = null;
+    this.assignBooking = null;
     this.paGuidelines = '';
     this.paTargetDate = '';
     this.pendingAssignScheduleIds = [];
@@ -2235,6 +2290,9 @@ removal(type: string){
     }
     this.assigningPA = true;
     this.assignPopupOpen = false;
+    // Kept until the server answers: "Already with X" opens Reassign with these filled in.
+    const typed: ReassignPreset = { paId: pa.Id, date: this.paTargetDate, visit: Object.assign({}, this.assignVisit), notes: this.paGuidelines };
+    const linked = this.assignBooking && this.forBooking ? this.assignBooking : null;
     const payload: any = {
       DoctorId: this.doctorId,
       ClinicId: this.clinicId,
@@ -2246,8 +2304,11 @@ removal(type: string){
       TargetDate: this.paTargetDate || null,
       ...visitPayload(this.assignVisit)
     };
+    if (linked) { payload.BookingId = linked.Id; }
+    else if (this.assignBooking) { payload.NoBooking = true; }
     rememberArea(this.assignVisit.area);
     this.assignVisit = emptyVisit();
+    this.assignBooking = null;
     if (this.usertype === 'MANAGER' && this.managerId) {
       payload.RequestingManagerId = this.managerId;
     }
@@ -2257,6 +2318,7 @@ removal(type: string){
     this.pendingAssignGroupIds = [];
     this.paService.createAssignment(payload, this.callerUserId, this.securityStamp).subscribe(res => {
       if (res && res.IsSuccess) {
+        this.loadHomeBookings();
         this.loadActiveAssignment(() => {
           this.assigningPA = false;
           this.toastService.create('Assigned to ' + pa.Name, 'success');
@@ -2274,7 +2336,7 @@ removal(type: string){
       } else {
         this.assigningPA = false;
         if (res && res.BlockedByAssignment && !res.BlockingStarted) {
-          this.presentUnstartedHolderAlert(res, pa);
+          this.presentUnstartedHolderAlert(res, pa, typed, linked);
         } else if (res && res.BlockedByAssignment) {
           this.presentBlockedAssignmentAlert(res);
         } else {
@@ -2300,7 +2362,8 @@ removal(type: string){
   // unblocks it — confirming the prior visit's invoice in Payment Reconciliation.
   // The group is held by a visit nobody has started (nothing given, no invoice). Create no
   // longer auto-deletes it (that silently took the first PA's visit away), so offer to move it.
-  async presentUnstartedHolderAlert(res: any, pa: any) {
+  // Reassign opens the sheet with what the doctor just typed (owner, 2026-12-28).
+  async presentUnstartedHolderAlert(res: any, pa: any, typed: ReassignPreset, booking: any) {
     const holder = res.BlockingPaName || 'another PA';
     const when = res.BlockingTargetDate ? ' for ' + res.BlockingTargetDate : '';
     const assigned = res.BlockingAssignedDate ? ' (assigned ' + res.BlockingAssignedDate + ')' : '';
@@ -2311,17 +2374,19 @@ removal(type: string){
       buttons: [
         { text: 'Keep ' + holder, role: 'cancel', cssClass: 'alert-btn-neutral' },
         {
-          text: 'Reassign to ' + pa.Name,
+          text: pa.Id === res.BlockingPaId ? 'Change date or time' : 'Reassign to ' + pa.Name,
           handler: () => {
-            const managerId = this.usertype === 'MANAGER' && this.managerId ? this.managerId : null;
-            this.paService.reassignAssignment(res.BlockingAssignmentId, pa.Id, null, managerId, this.callerUserId, this.securityStamp).subscribe(r => {
-              if (r && r.IsSuccess) {
-                this.toastService.create('Reassigned to ' + pa.Name, 'success');
-                this.loadActiveAssignment();
-              } else {
-                this.toastService.create((r && r.Message) || 'Reassign failed', 'danger');
-              }
-            }, () => { this.toastService.create('Reassign failed', 'danger'); });
+            // The page may not know this assignment yet (made on another screen): read it first.
+            this.loadActiveAssignment(() => {
+              const known = this.childAssignments.find((a: any) => a.AssignmentId === res.BlockingAssignmentId);
+              // Without the visit itself the sheet would show, and save, an empty time and no guidelines.
+              if (!known) { this.toastService.create('Could not load this visit. Try again.', 'danger'); return; }
+              // The server refuses when the visit is already for another open booking.
+              this.reassignBookingId = booking && known.BookingId !== booking.Id ? booking.Id : null;
+              this.reassignPreset = typed;
+              this.reassignGiven = false;
+              this.reassignAsg = known;
+            });
           }
         }
       ]
@@ -2486,7 +2551,7 @@ removal(type: string){
   async confirmCancelAssignment(asg: any) {
     const alert = await this.alertController.create({
       header: 'Cancel Assignment',
-      message: `Cancel this assignment for ${asg && asg.ChildName ? asg.ChildName : 'this patient'}?`,
+      message: `Cancel this assignment for ${asg && asg.ChildName ? asg.ChildName : 'this patient'}? ${asg && asg.PaName ? asg.PaName : 'The PA'} and the parent will be told.`,
       inputs: [{ name: 'reason', type: 'text', placeholder: 'Reason (optional)' }],
       buttons: [
         { text: 'No', role: 'cancel' },
@@ -2504,7 +2569,8 @@ removal(type: string){
       res => {
         loading.dismiss();
         if (res && res.IsSuccess) {
-          this.toastService.create('Assignment cancelled', 'success');
+          this.toastService.create(res.BookingReopened ? 'Assignment cancelled. The home booking is pending again.' : 'Assignment cancelled', 'success');
+          this.loadHomeBookings();
           this.loadActiveAssignment();
         } else if (res && res.Message === 'Assignment not found') {
           // Already closed elsewhere (for example by an ungive): refresh instead of leaving a dead tag.
@@ -2518,91 +2584,26 @@ removal(type: string){
     );
   }
 
-  openReassignPopup(asg: any) {
+  openReassignPopup(asg: any, vaccines?: any[]) {
     if (!asg) {
       this.toastService.create('No active assignment to reassign', 'warning');
       return;
     }
     if (this.clinicPAs.length === 0) {
-      this.toastService.create('No PAs available at this clinic', 'warning');
+      this.toastService.create('No active PAs', 'warning');
       return;
     }
-    this.paGuidelines = asg.Notes || '';
-    this.pendingReassignAsg = asg;
-    this.paTargetDate = asg.TargetDate
-      ? String(asg.TargetDate).slice(0, 10)
-      : '';
-    this.reassignVisit = {
-      on: !!asg.IsScheduledVisit,
-      windowStart: asg.WindowStart || '',
-      windowMinutes: asg.WindowMinutes || 60,
-      area: asg.Area || ''
-    };
-    this.reassignVisitForced = !!(asg.IsScheduledVisit && asg.BookingId);
-    this.pendingReassignPA = null;
-    this.reassignPopupOpen = true;
+    const pinned = this.assignmentPinnedIds(asg);
+    this.reassignGiven = (vaccines || []).some((v: any) => v.IsDone && pinned.has(v.Id));
+    this.reassignPreset = null;
+    this.reassignBookingId = null;
+    this.reassignAsg = asg;
   }
 
-  // The PA who has the assignment now cannot be picked (owner, 2026-11-25).
-  isCurrentReassignPa(pa: any): boolean {
-    return !!(this.pendingReassignAsg && pa && pa.Id === this.pendingReassignAsg.PaId);
-  }
-
-  selectPendingReassign(pa: any) {
-    if (this.isCurrentReassignPa(pa)) { return; }
-    this.pendingReassignPA = pa;
-  }
-
-  confirmReassign() {
-    if (!this.pendingReassignPA) { return; }
-    this.doReassign(this.pendingReassignPA);
-    this.pendingReassignPA = null;
-  }
-
-  closeReassignPopup() {
-    this.reassignPopupOpen = false;
-    this.pendingReassignPA = null;
-    this.pendingReassignAsg = null;
-    this.paGuidelines = '';
-    this.paTargetDate = '';
-    this.reassignVisit = emptyVisit();
-  }
-
-  async doReassign(pa: any) {
-    this.reassignPopupOpen = false;
-    const asgToReassign = this.pendingReassignAsg;
-    this.pendingReassignAsg = null;
-    if (!asgToReassign) return;
-    const loading = await this.loadingController.create({ message: 'Reassigning...' });
-    await loading.present();
-    const targetDate = this.paTargetDate || null;
-    this.paTargetDate = '';
-    // Sent explicitly (including "off") so the server applies exactly what the sheet shows.
-    const v = this.reassignVisit;
-    const extra: any = {
-      Notes: this.paGuidelines || '',
-      IsScheduledVisit: !!v.on,
-      WindowStart: v.on ? (v.windowStart || null) : null,
-      WindowMinutes: v.windowMinutes,
-      Area: v.on ? ((v.area || '').trim() || null) : null
-    };
-    this.paGuidelines = '';
-    const area = v.on ? v.area : '';
-    this.reassignVisit = emptyVisit();
-    const managerId = (this.usertype === 'MANAGER' && this.managerId) ? this.managerId : null;
-    this.paService.reassignAssignment(asgToReassign.AssignmentId, pa.Id, targetDate, managerId, this.callerUserId, this.securityStamp, undefined, extra).subscribe(
-      res => {
-        loading.dismiss();
-        if (res && res.IsSuccess) {
-          rememberArea(area);
-          this.toastService.create('Reassigned to ' + pa.Name, 'success');
-          this.loadActiveAssignment();
-        } else {
-          this.toastService.create(res.Message || 'Failed to reassign', 'danger');
-        }
-      },
-      () => { loading.dismiss(); this.toastService.create('Failed to reassign', 'danger'); }
-    );
+  reassignDone() {
+    this.reassignAsg = null;
+    this.loadHomeBookings();
+    this.loadActiveAssignment();
   }
 }
 

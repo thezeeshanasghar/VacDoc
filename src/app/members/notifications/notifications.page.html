@@ -39,6 +39,7 @@
         <span class="refusal-pill wait" *ngIf="isRefusalWaiting(n)">&#9679; Waiting for your decision</span>
         <span class="refusal-pill ok" *ngIf="n.Type === 'PaRefusal' && n.RefusalStatus === 'Approved'">&#10003; Approved &middot; visit reversed<ng-container *ngIf="n.RefusalResolvedAt"> &middot; {{ n.RefusalResolvedAt | instant:'d MMM, h:mm a' }}</ng-container></span>
         <span class="refusal-pill no" *ngIf="n.Type === 'PaRefusal' && n.RefusalStatus === 'Rejected'">&#10005; Rejected &middot; visit continues<ng-container *ngIf="n.RefusalResolvedAt"> &middot; {{ n.RefusalResolvedAt | instant:'d MMM, h:mm a' }}</ng-container></span>
+        <span class="refusal-pill ok" *ngIf="n.Type === 'PaRefusal' && movedText(n)">&#10003; {{ movedText(n) }}<ng-container *ngIf="n.RefusalResolvedAt"> &middot; {{ n.RefusalResolvedAt | instant:'d MMM, h:mm a' }}</ng-container></span>
         <p class="notif-date">{{ n.CreatedAt | instant:'dd MMM yyyy, h:mm a' }}</p>
       </ion-label>
       <span class="refusal-go" slot="end" *ngIf="isRefusalWaiting(n)">Decide &rsaquo;</span>

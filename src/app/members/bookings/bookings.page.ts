@@ -1,5 +1,6 @@
 import { ScheduleVisitModel, emptyVisit, visitPayload, rememberArea } from 'src/app/shared/schedule-visit/schedule-visit.component';
-import { diffDays, formatDay, parseDay, parseInstant, today } from 'src/app/shared/time';
+import { ReassignPreset } from 'src/app/shared/reassign-sheet/reassign-sheet.component';
+import { clock12, diffDays, formatDay, parseDay, parseInstant, today } from 'src/app/shared/time';
 import { Component } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LoadingController, AlertController, Platform } from '@ionic/angular';
@@ -54,6 +55,12 @@ export class BookingsPage {
   confirmNoPaId: number = 0;
   // Create refused because a not-yet-started visit already holds the group: offer Reassign.
   blocked: any = null;
+  // Reassign sheet (app-reassign-sheet): open while reassignAsg is set.
+  reassignAsg: any = null;
+  reassignFor: any = null;
+  reassignPreset: ReassignPreset = null;
+  callerUserId: number = null;
+  securityStamp: string = null;
   // ?open=<bookingId> from the bell; opened once the list has loaded.
   private pendingOpenId: number = 0;
 
@@ -261,12 +268,15 @@ export class BookingsPage {
   }
 
   // "Change" / "Choose group": the child's normal vaccine page, as if nothing was booked.
-  // The doctor assigns a group there; the assignment itself confirms the booking.
+  // The doctor assigns a group there; the Assign sheet opens on this booking and confirms it.
   openChildVaccinePage(booking: any) {
-    this.router.navigate(['/members/child/vaccine/' + booking.ChildId]);
+    this.router.navigate(['/members/child/vaccine/' + booking.ChildId], { queryParams: { booking: booking.Id } });
   }
 
+  assigning = false;   // one save at a time
+
   async assignPA(booking: any) {
+    if (this.assigning) { return; }
     if (!this.selectedPAId) {
       this.toastService.create('Select a PA first.', 'danger');
       return;
@@ -279,6 +289,10 @@ export class BookingsPage {
     var notes = (this.paGuidelines || '').trim() || booking.Vaccines || '';
     const callerUserId = this.usertype && this.usertype.Id ? Number(this.usertype.Id) : undefined;
     const securityStamp = await this.storage.get(environment.SECURITY_STAMP);
+    // Kept as sent: the doctor may open another booking before the server answers.
+    const sent = { paId: this.selectedPAId, date: this.paTargetDate, time: this.assignVisit.windowStart, area: this.assignVisit.area };
+    const chosen = this.paList.find((p: any) => p.Id === sent.paId);
+    this.assigning = true;
     // One group only. The assignment itself confirms the booking and notifies the parent.
     this.paService.createAssignment({
       DoctorId: this.doctorId,
@@ -294,59 +308,77 @@ export class BookingsPage {
       GroupScheduleIds: grp.allIds
     }, callerUserId, securityStamp).subscribe(
       (r) => {
+        this.assigning = false;
         if (r && r.IsSuccess) {
-          this.pendingTwins(booking).forEach((t: any) => { t.Status = 'Dismissed'; });
-          booking.Status = 'Confirmed';
-          booking.DoctorComment = this.doctorComment;
-          this.expandedId = 0;
-          this.selectedPAId = 0;
-          this.paGuidelines = '';
-          this.paTargetDate = '';
-          rememberArea(this.assignVisit.area);
+          this.markHeld(booking, chosen ? chosen.Name : '', sent.date, sent.time);
+          rememberArea(sent.area);
           this.assignVisit = emptyVisit();
           this.toastService.create('PA assigned and booking confirmed. Parent notified.');
         } else if (r && r.BlockedByAssignment && !r.BlockingStarted) {
           // A visit nobody has started holds this group: show who has it and offer Reassign.
-          const pa = this.paList.find((p: any) => p.Id === this.selectedPAId);
           this.blocked = {
             bookingId: booking.Id,
             assignmentId: r.BlockingAssignmentId,
+            holderId: r.BlockingPaId,
             holderName: r.BlockingPaName || 'another PA',
             when: r.BlockingTargetDate || '',
             assigned: r.BlockingAssignedDate || '',
-            newPaName: pa ? pa.Name : 'this PA'
+            newPaName: chosen ? chosen.Name : 'this PA'
           };
         } else {
           this.toastService.create((r && r.Message) ? r.Message : 'PA assignment failed.', 'danger');
         }
       },
-      (err) => { this.toastService.create('PA assignment failed.', 'danger'); }
+      (err) => { this.assigning = false; this.toastService.create('PA assignment failed.', 'danger'); }
     );
   }
 
-  // Moves the existing (unstarted) visit to the PA picked here, then confirms this booking.
+  // "Already with X": Reassign opens with the PA, date, time and guidelines typed here, and links this booking
+  // (the server confirms it and tells the parent). PA_ASSIGN_FIXES_SPEC.md R6.
   async reassignBlocked(booking: any) {
     if (!this.blocked || !this.selectedPAId) { return; }
-    const callerUserId = this.usertype && this.usertype.Id ? Number(this.usertype.Id) : undefined;
-    const securityStamp = await this.storage.get(environment.SECURITY_STAMP);
-    const asgId = this.blocked.assignmentId;
-    const newName = this.blocked.newPaName;
-    this.paService.reassignAssignment(asgId, this.selectedPAId, null, null, callerUserId, securityStamp, 'Reassigned from Bookings').subscribe(
-      (r) => {
-        if (r && r.IsSuccess) {
-          this.blocked = null;
-          if (booking.Status === 'Pending') {
-            this.confirmBooking(booking, 'Visit reassigned to ' + newName + ' and booking confirmed.');
-          } else {
-            this.expandedId = 0;
-            this.toastService.create('Visit reassigned to ' + newName + '.');
-          }
-        } else {
-          this.toastService.create((r && r.Message) ? r.Message : 'Reassign failed.', 'danger');
-        }
-      },
-      (err) => { this.toastService.create('Reassign failed.', 'danger'); }
-    );
+    this.callerUserId = this.usertype && this.usertype.Id ? Number(this.usertype.Id) : null;
+    this.securityStamp = await this.storage.get(environment.SECURITY_STAMP);
+    const preset: ReassignPreset = {
+      paId: this.selectedPAId, date: this.paTargetDate, visit: Object.assign({}, this.assignVisit), notes: (this.paGuidelines || '').trim()
+    };
+    const id = this.blocked.assignmentId;
+    const failed = () => { this.toastService.create('Could not load this visit. Try again.', 'danger'); };
+    // The sheet needs the visit as the PA has it now. Without it, saving would wipe their guidelines.
+    this.paService.getActiveAssignmentsForDoctor(this.doctorId).subscribe((r: any) => {
+      const held = ((r && r.ResponseData) || []).find((a: any) => a.AssignmentId === id);
+      if (!held) { failed(); return; }
+      if (!this.blocked || this.blocked.assignmentId !== id) { return; }   // the doctor moved on
+      this.reassignPreset = preset;
+      this.reassignFor = booking;
+      this.reassignAsg = held;
+    }, failed);
+  }
+
+  reassignDone(r: any) {
+    this.reassignAsg = null;
+    this.blocked = null;
+    if (this.reassignFor) { this.markHeld(this.reassignFor, r.paName, r.date, r.time); }
+    this.reassignFor = null;
+  }
+
+  // Mirrors what the server just did to this booking: confirmed, with a PA, its pending twins dismissed.
+  private markHeld(booking: any, paName: string, date: string, time: string) {
+    this.pendingTwins(booking).forEach((t: any) => { t.Status = 'Dismissed'; });
+    booking.Status = 'Confirmed';
+    booking.DoctorComment = this.doctorComment;
+    booking.PaName = paName;
+    booking.PaVisitDate = date || '';
+    booking.PaVisitTime = time || '';
+    this.expandedId = 0;
+    this.selectedPAId = 0;
+    this.paGuidelines = '';
+    this.paTargetDate = '';
+  }
+
+  heldText(b: any): string {
+    return b.PaName + (b.PaVisitDate ? ', ' + formatDay(b.PaVisitDate, 'EEE dd MMM') : '')
+      + (b.PaVisitTime ? ', ' + clock12(b.PaVisitTime) : '');
   }
 
   // Puts the doctor's Guidelines textarea one tap away from either comment already on the
@@ -594,7 +626,7 @@ export class BookingsPage {
   async cancelBooking(booking: any) {
     const alert = await this.alertController.create({
       header: 'Cancel Booking',
-      message: 'Are you sure you want to cancel this booking?',
+      message: 'Are you sure you want to cancel this booking?' + (booking.PaName ? ' ' + booking.PaName + ' has this visit.' : ''),
       buttons: [
         { text: 'No', role: 'cancel' },
         {
@@ -606,8 +638,11 @@ export class BookingsPage {
                   this.pendingTwins(booking).forEach((t: any) => { t.Status = 'Dismissed'; });
                   booking.Status = 'Cancelled';
                   booking.DoctorComment = this.doctorComment;
+                  booking.PaName = '';
                   this.expandedId = 0;
-                  this.toastService.create('Booking cancelled.');
+                  // The server says what happened to the PA's visit: cancelled too, or still with the PA.
+                  const text = res.Message || 'Booking cancelled.';
+                  this.toastService.create(text, text.indexOf('still has') >= 0 ? 'warning' : 'success', false, text.length > 40 ? 8000 : 3000);
                 } else {
                   this.toastService.create((res && res.Message) ? res.Message : 'Failed to cancel', 'danger');
                 }

@@ -69,6 +69,8 @@ $ambi: #7A4A00;
 }
 .who { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pa .wa { width: 44px; height: 44px; margin: -6px 0; border-radius: 50%; background: #E6ECEE; color: #1B6B3A; font-size: 20px; flex: none; display: grid; place-items: center; }
+.home { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 4px 10px; margin: 10px 0 0; font-size: 13px;
+  dt { color: $mut; } dd { margin: 0; color: $ink; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; } }
 .guide { margin-top: 10px; background: #F3F6F7; border-radius: 10px; padding: 10px; font-size: 13px; color: $mut; white-space: pre-line; b { display: block; color: $ink; } }
 
 .acts {

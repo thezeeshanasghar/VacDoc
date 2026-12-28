@@ -92,11 +92,11 @@ export class PaAssignmentTrackingPage {
   callerUserId: number | null = null;
   securityStamp: string | null = null;
 
-  // Reassign flow state — which row is currently picking a new PA, and the clinic-scoped
-  // PA list to choose from (loaded once the row's clinic is known).
-  reassigningRowId: number | null = null;
-  reassignPaOptions: any[] = [];
-  reassignTargetPaId: number | null = null;
+  // Reassign sheet (app-reassign-sheet): open while reassignAsg is set.
+  reassignAsg: any = null;
+  reassignPas: any[] = [];
+  reassignGiven = false;
+  reassignReason = '';
 
   selectedClinicId: number | null = null;
   selectedPaId: number | null = null;
@@ -126,17 +126,15 @@ export class PaAssignmentTrackingPage {
   // Own endpoint, never date-filtered, so an old PA cancel cannot fall out of view.
   paCancelled: any[] = [];
 
-  // PA "patient refused at home" requests awaiting approve (= full reversal) / reject.
+  // PA "patient refused at home" reports. Two answers: approve and reverse, or reassign to another PA or date.
   pendingRefusals: any[] = [];
-  rejectingRefusalId: number | null = null;
-  refusalRejectNote: string = '';
 
   // The "Cancel, reassign or reverse" dialog (null = closed).
   // `options` is built once when the dialog opens: the template must never call a method that
   // returns fresh objects on every change-detection pass (ngFor would rebuild forever).
   dlg: {
-    row: AssignmentRow; reason: string; note: string; opt: string; newPaId: number | null;
-    ack: boolean; touched: boolean; busy: boolean; paOptions: any[]; options: ActionOption[];
+    row: AssignmentRow; reason: string; note: string; opt: string;
+    ack: boolean; touched: boolean; busy: boolean; options: ActionOption[];
   } | null = null;
 
   constructor(
@@ -212,6 +210,8 @@ export class PaAssignmentTrackingPage {
                   this.load();
                 } else {
                   this.toastService.create((res && res.Message) || 'Failed to reverse', 'danger');
+                  this.loadPendingRefusals();   // the visit may have moved on another screen
+                  this.load();
                 }
               },
               () => { this.toastService.create('Failed to reverse the visit', 'danger'); }
@@ -221,32 +221,6 @@ export class PaAssignmentTrackingPage {
       ]
     });
     await alert.present();
-  }
-
-  openRejectRefusal(row: any) {
-    this.rejectingRefusalId = row.AssignmentId;
-    this.refusalRejectNote = '';
-  }
-
-  closeRejectRefusal() {
-    this.rejectingRefusalId = null;
-    this.refusalRejectNote = '';
-  }
-
-  confirmRejectRefusal(row: any) {
-    if (!this.doctorId) { return; }
-    this.paService.rejectRefusal(row.AssignmentId, this.doctorId, this.refusalRejectNote || '').subscribe(
-      res => {
-        if (res && res.IsSuccess) {
-          this.toastService.create('Request rejected — assignment stays active', 'success');
-          this.pendingRefusals = this.pendingRefusals.filter(r => r.AssignmentId !== row.AssignmentId);
-          this.closeRejectRefusal();
-        } else {
-          this.toastService.create((res && res.Message) || 'Failed to reject', 'danger');
-        }
-      },
-      () => { this.toastService.create('Failed to reject request', 'danger'); }
-    );
   }
 
   loadPaCancelled() {
@@ -495,15 +469,7 @@ export class PaAssignmentTrackingPage {
   }
 
   openActionDialog(row: AssignmentRow) {
-    this.dlg = { row, reason: '', note: '', opt: '', newPaId: null, ack: false, touched: false, busy: false, paOptions: [], options: this.buildOptions(row) };
-    if (row.ClinicId) {
-      this.paService.getPAsForClinic(row.ClinicId).subscribe(res => {
-        const all = (res && res.IsSuccess) ? (res.ResponseData || []) : [];
-        if (this.dlg && this.dlg.row === row) {
-          this.dlg.paOptions = all.filter((p: any) => p.Id !== row.PaId);
-        }
-      });
-    }
+    this.dlg = { row, reason: '', note: '', opt: '', ack: false, touched: false, busy: false, options: this.buildOptions(row) };
   }
 
   closeActionDialog() { this.dlg = null; }
@@ -515,8 +481,8 @@ export class PaAssignmentTrackingPage {
     const n = row.DosesTotal;
     const amt = row.CashAmount;
     const reassign: ActionOption = {
-      code: 'reassign', title: 'Cancel and reassign to another PA',
-      effects: [`The ${n} dose${n === 1 ? '' : 's'} move to the new PA.`]
+      code: 'reassign', title: 'Reassign to another PA or date',
+      effects: ['You pick the PA, date and time next.', `With another PA, the ${n} dose${n === 1 ? '' : 's'} move to them.`]
         .concat(!this.isManager && s >= 2 && s < 4 && amt ? [`Unpaid credit of Rs ${amt} moves to the new PA.`] : [])
         .concat(!this.isManager && s >= 3 ? ['Invoice owner changes to the new PA.'] : [])
         .concat(!this.isManager && s >= 4 ? [`Cash ${f} already collected stays with ${f} until handed over.`] : [])
@@ -525,7 +491,9 @@ export class PaAssignmentTrackingPage {
     if (s <= 1) {
       return [{
         code: 'task', title: 'Cancel the task only',
-        effects: [`${f} is removed from this visit.`, 'Nothing is given and nothing is paid, so the child\'s schedule is unchanged.']
+        effects: [`${f} is removed from this visit. ${f} and the parent are told.`]
+          .concat((row as any).BookingId ? ['The home booking goes back to Pending.'] : [])
+          .concat(['Nothing is given and nothing is paid, so the child\'s schedule is unchanged.'])
       }, reassign];
     }
     const reverse: ActionOption = {
@@ -571,7 +539,6 @@ export class PaAssignmentTrackingPage {
   get dlgReady(): boolean {
     const d = this.dlg;
     if (!d || d.busy || !d.reason || !d.opt) { return false; }
-    if (d.opt === 'reassign' && !d.newPaId) { return false; }
     if (d.opt === 'reverse' && !d.ack) { return false; }
     return true;
   }
@@ -580,7 +547,7 @@ export class PaAssignmentTrackingPage {
     if (!this.dlg) { return ''; }
     switch (this.dlg.opt) {
       case 'task': return 'Cancel task';
-      case 'reassign': return 'Cancel and reassign';
+      case 'reassign': return 'Choose PA and date';
       case 'takeback': return 'Take it back';
       case 'reverse': return 'Reverse everything';
       default: return 'Choose what should happen';
@@ -614,13 +581,11 @@ export class PaAssignmentTrackingPage {
     const failed = () => { d.busy = false; this.toastService.create('That did not work. Nothing was changed.', 'danger'); };
 
     if (d.opt === 'task') {
-      this.paService.cancelAssignment(row.AssignmentId, 'DOCTOR', this.doctorId, reason).subscribe(res => done(res, 'Task cancelled'), failed);
+      this.paService.cancelAssignment(row.AssignmentId, 'DOCTOR', this.doctorId, reason).subscribe(res => done(res, res && res.BookingReopened ? 'Task cancelled. The home booking is pending again.' : 'Task cancelled'), failed);
     } else if (d.opt === 'reassign') {
-      this.paService.reassignAssignment(
-        row.AssignmentId, d.newPaId as number, row.TargetDate || undefined,
-        this.isManager ? (this.requestingManagerId || undefined) : undefined,
-        this.callerUserId || undefined, this.securityStamp || undefined, reason
-      ).subscribe(res => done(res, 'Assignment reassigned'), failed);
+      // Another PA, or the same PA on another date or time: the shared sheet does it.
+      this.dlg = null;
+      this.openReassign(row, row.DosesGiven > 0, reason);
     } else if (d.opt === 'takeback') {
       this.paService.takeBackAssignment(row.AssignmentId, reason, this.callerUserId || undefined, this.securityStamp || undefined)
         .subscribe(res => done(res, 'Visit taken back. Doses stay given.'), failed);
@@ -629,49 +594,28 @@ export class PaAssignmentTrackingPage {
     }
   }
 
-  // Opens the inline "reassign to" PA picker for this row — loads the PA list scoped to
-  // the row's own clinic (same source pa-assignment's own "assign" flow already uses),
-  // excluding whoever currently holds the assignment.
-  openReassign(row: AssignmentRow) {
-    if (!row.ClinicId) {
-      this.toastService.create('This assignment has no clinic set — cannot reassign.', 'danger');
-      return;
+  // Opens the Reassign sheet on an assignment row or a refused-at-home report. The doctor picks among all
+  // active PAs, a manager among the PAs of the visit's clinic (owner, 2026-12-28).
+  openReassign(row: any, given: boolean, reason: string = '') {
+    const open = (pas: any[]) => {
+      this.reassignPas = pas;
+      this.reassignGiven = given;
+      this.reassignReason = reason;
+      this.reassignAsg = row;
+    };
+    const failed = () => { this.toastService.create('Could not load the PAs. Try again.', 'danger'); };
+    if (this.isManager) {
+      if (!row.ClinicId) { this.toastService.create('This assignment has no clinic set, so it cannot be reassigned here.', 'danger'); return; }
+      this.paService.getPAsForClinic(row.ClinicId).subscribe(res => open((res && res.IsSuccess) ? (res.ResponseData || []) : []), failed);
+    } else {
+      this.paService.getPAsForDoctor(this.doctorId).subscribe(res => open((res || []).filter((p: any) => p.IsActive !== false)), failed);
     }
-    this.reassigningRowId = row.AssignmentId;
-    this.reassignTargetPaId = null;
-    this.paService.getPAsForClinic(row.ClinicId).subscribe(res => {
-      const all = (res && res.IsSuccess) ? (res.ResponseData || []) : [];
-      this.reassignPaOptions = all.filter((p: any) => p.Id !== row.PaId);
-    });
   }
 
-  closeReassign() {
-    this.reassigningRowId = null;
-    this.reassignPaOptions = [];
-    this.reassignTargetPaId = null;
-  }
-
-  confirmReassign(row: AssignmentRow) {
-    if (!this.reassignTargetPaId) { return; }
-    this.paService.reassignAssignment(
-      row.AssignmentId,
-      this.reassignTargetPaId,
-      row.TargetDate || undefined,
-      this.isManager ? (this.requestingManagerId || undefined) : undefined,
-      this.callerUserId || undefined,
-      this.securityStamp || undefined
-    ).subscribe(
-      res => {
-        if (res && res.IsSuccess) {
-          this.toastService.create('Assignment reassigned', 'success');
-          this.closeReassign();
-          this.load();
-        } else {
-          this.toastService.create((res && res.Message) || 'Failed to reassign', 'danger');
-        }
-      },
-      () => { this.toastService.create('Failed to reassign', 'danger'); }
-    );
+  reassignDone() {
+    this.reassignAsg = null;
+    this.load();
+    if (!this.isManager) { this.loadPaCancelled(); this.loadPendingRefusals(); }
   }
 
   // Opens the Cash tab scoped to this row's clinic/PA.

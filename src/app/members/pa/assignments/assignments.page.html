@@ -109,6 +109,11 @@
           <div class="m">Father: {{ r.data.FatherName || '-' }}<span *ngIf="r.data.DOB"> · DOB {{ r.data.DOB | day:'dd MMM yyyy' }}</span></div>
           <button type="button" class="wa" *ngIf="r.data.ParentWhatsApp" (click)="openParentWhatsApp(r.data.ParentWhatsApp)" [attr.aria-label]="'WhatsApp the parent, ' + r.data.ParentMobile"><ion-icon name="logo-whatsapp"></ion-icon></button>
         </div>
+        <dl class="home" *ngIf="r.data.BookingAddress || r.data.BookingCity || r.data.BookingLocation || r.data.ParentComment">
+          <ng-container *ngIf="r.data.BookingAddress || r.data.BookingCity"><dt>Address</dt><dd>{{ r.data.BookingAddress }}{{ r.data.BookingAddress && r.data.BookingCity ? ', ' : '' }}{{ r.data.BookingCity }}</dd></ng-container>
+          <ng-container *ngIf="r.data.ParentComment"><dt>Parent says</dt><dd>{{ r.data.ParentComment }}</dd></ng-container>
+        </dl>
+        <div class="acts" *ngIf="mapUrl(r.data)"><button type="button" (click)="openMap(r.data)">Open map</button></div>
         <div class="guide" *ngIf="r.data.Notes"><b>Doctor's guidelines</b>{{ r.data.Notes }}</div>
       </ng-container>
       <div class="m" *ngIf="r.kind === 'sale' && r.data.SaleBillNo">Bill {{ r.data.SaleBillNo }}</div>

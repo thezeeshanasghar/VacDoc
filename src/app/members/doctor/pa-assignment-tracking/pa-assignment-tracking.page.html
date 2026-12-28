@@ -52,14 +52,9 @@
           <span class="pending-cancel-pa">reported by {{ r.PaName }}</span>
           <span class="pending-cancel-reason" *ngIf="r.Reason">"{{ r.Reason }}"</span>
         </div>
-        <div class="pending-cancel-actions" *ngIf="rejectingRefusalId !== r.AssignmentId">
-          <ion-button size="small" color="danger" fill="outline" (click)="openRejectRefusal(r)">Reject</ion-button>
-          <ion-button size="small" color="success" (click)="approveRefusal(r)">Approve &amp; Reverse</ion-button>
-        </div>
-        <div class="pending-cancel-reject-form" *ngIf="rejectingRefusalId === r.AssignmentId">
-          <input type="text" [(ngModel)]="refusalRejectNote" placeholder="Note to PA (optional)" class="pending-cancel-reject-input" />
-          <ion-button size="small" fill="clear" (click)="closeRejectRefusal()">Cancel</ion-button>
-          <ion-button size="small" color="danger" (click)="confirmRejectRefusal(r)">Confirm Reject</ion-button>
+        <div class="pending-cancel-actions">
+          <ion-button size="small" color="danger" fill="outline" (click)="approveRefusal(r)">Approve &amp; reverse</ion-button>
+          <ion-button size="small" (click)="openReassign(r, !!r.HasGiven)">Reassign</ion-button>
         </div>
       </div>
     </div>
@@ -340,13 +335,6 @@
             </div>
             <ul><li *ngFor="let e of o.effects">{{ e }}</li></ul>
 
-            <div class="ad-field" *ngIf="o.code === 'reassign' && dlg.opt === 'reassign'" (click)="$event.stopPropagation()">
-              <label>New PA</label>
-              <select [(ngModel)]="dlg.newPaId">
-                <option [ngValue]="null">Choose a PA</option>
-                <option *ngFor="let p of dlg.paOptions" [ngValue]="p.Id">{{ p.Name }}</option>
-              </select>
-            </div>
             <label class="ad-ack" *ngIf="o.code === 'reverse' && dlg.opt === 'reverse'" (click)="$event.stopPropagation()">
               <input type="checkbox" [(ngModel)]="dlg.ack"> I understand this undoes the visit and cannot be undone
             </label>
@@ -369,3 +357,8 @@
   </div>
   </div>
 </ion-content>
+
+<!-- Reassign: another PA, or another date or time -->
+<app-reassign-sheet *ngIf="reassignAsg" [asg]="reassignAsg" [pas]="reassignPas" [given]="reassignGiven" [reason]="reassignReason"
+  [managerId]="isManager ? requestingManagerId : null" [callerUserId]="callerUserId" [securityStamp]="securityStamp"
+  (done)="reassignDone()" (closed)="reassignAsg = null"></app-reassign-sheet>

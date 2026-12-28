@@ -203,6 +203,10 @@
               <span class="detail-label">Doctor Note</span>
               <span class="detail-value note-text">{{b.DoctorComment}}</span>
             </div>
+            <div class="detail-row" *ngIf="b.PaName && b.Status !== 'Cancelled'">
+              <span class="detail-label">PA</span>
+              <span class="detail-value">{{ heldText(b) }}</span>
+            </div>
             <div class="detail-row" *ngIf="b.Location">
               <span class="detail-label">Location</span>
               <span class="detail-value">
@@ -224,7 +228,7 @@
           </div>
 
           <!-- PA Assignment — Home bookings only -->
-          <div *ngIf="b.Type === 'HomeBooked' && b.Status !== 'Cancelled'" class="pa-assign-section">
+          <div *ngIf="b.Type === 'HomeBooked' && b.Status !== 'Cancelled' && !b.PaName" class="pa-assign-section">
             <div class="pa-assign-label">Assign PA for Home Visit</div>
             <div class="twin-note" *ngIf="twinNote(b)">{{ twinNote(b) }}</div>
             <div *ngIf="paList && paList.length > 0">
@@ -285,14 +289,14 @@
                 </div>
               </div>
               <ion-button expand="block" size="small" color="secondary" class="pa-assign-btn-full" (click)="assignPA(b)"
-                          [disabled]="!selectedPAId || !bookedGroups[b.Id] || bookedGroups[b.Id].state !== 'matched'">
+                          [disabled]="assigning || !selectedPAId || !bookedGroups[b.Id] || bookedGroups[b.Id].state !== 'matched'">
                 <ion-icon slot="start" name="person-add-outline"></ion-icon>
                 Assign &amp; Confirm
               </ion-button>
               <div *ngIf="blocked && blocked.bookingId === b.Id" class="blocked-box">
                 <div class="blocked-msg"><b>Already with {{ blocked.holderName }}</b>{{ blocked.when ? ' for ' + blocked.when : '' }}{{ blocked.assigned ? ' (assigned ' + blocked.assigned + ')' : '' }}. Use Reassign to move it.</div>
                 <div class="blocked-actions">
-                  <ion-button size="small" color="secondary" (click)="reassignBlocked(b)">Reassign to {{ blocked.newPaName }}</ion-button>
+                  <ion-button size="small" color="secondary" (click)="reassignBlocked(b)">{{ blocked.holderId === selectedPAId ? 'Change date or time' : 'Reassign to ' + blocked.newPaName }}</ion-button>
                   <ion-button size="small" color="medium" fill="outline" (click)="blocked = null">Keep {{ blocked.holderName }}</ion-button>
                 </div>
               </div>
@@ -380,3 +384,8 @@
   </div>
 
 </ion-content>
+
+<!-- "Already with X": another PA, or another date or time, linked to this booking -->
+<app-reassign-sheet *ngIf="reassignAsg" [asg]="reassignAsg" [pas]="paList" [preset]="reassignPreset"
+  [bookingId]="reassignFor && reassignFor.Id" [bookingComment]="doctorComment" [callerUserId]="callerUserId" [securityStamp]="securityStamp"
+  (done)="reassignDone($event)" (closed)="reassignAsg = null"></app-reassign-sheet>

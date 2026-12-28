@@ -85,11 +85,18 @@ export class NotificationsPage {
     return n.Type === 'PaRefusal' && (!n.RefusalStatus || n.RefusalStatus === 'Pending');
   }
 
-  // The pill carries the call to action, so the text drops "Tap to approve or reject."; once
+  // A report that ended because the visit moved on (PA_ASSIGN_FIXES_SPEC.md R1).
+  movedText(n: any): string {
+    return n.RefusalStatus === 'Reassigned' ? 'Reassigned to another PA'
+      : n.RefusalStatus === 'Moved' ? 'Moved to another date or time'
+      : n.RefusalStatus === 'Closed' ? 'Closed, nothing to decide' : '';
+  }
+
+  // The pill carries the call to action, so the text drops "Tap to ..."; once
   // decided, "reports" reads "reported".
   refusalMessage(n: any): string {
-    let msg = (n.Message || '').replace(' Tap to approve or reject.', '');
-    if (n.RefusalStatus === 'Approved' || n.RefusalStatus === 'Rejected') {
+    let msg = (n.Message || '').replace(' Tap to approve or reject.', '').replace(' Tap to reverse or reassign the visit.', '');
+    if (!this.isRefusalWaiting(n)) {
       msg = msg.replace(' reports the family refused.', ' reported the family refused.');
     }
     return msg;

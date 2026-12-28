@@ -437,6 +437,18 @@ export class AssignmentsPage {
     return !!a.HasInvoice;
   }
 
+  // The parent's pin when the booking has one, else a search for the typed address.
+  mapUrl(a: any): string {
+    if (/^https?:\/\//i.test(a.BookingLocation || '')) { return a.BookingLocation; }
+    const q = [a.BookingAddress, a.BookingCity].filter((x: string) => !!x).join(', ');
+    return a.BookingAddress ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
+  }
+
+  openMap(a: any) {
+    const url = this.mapUrl(a);
+    if (url) { window.open(url, '_system'); }
+  }
+
   // whatsAppNumber is already normalized server-side (ToWhatsAppNumber: digits only, no
   // leading 0, country code prefixed once) — opens a blank chat, no prefilled message.
   openParentWhatsApp(whatsAppNumber: string) {

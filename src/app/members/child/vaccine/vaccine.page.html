@@ -322,6 +322,7 @@
         </div>
         <!-- ─────────────────────────────────────────────────────────────── -->
 
+        <div class="pa-visit-line" *ngIf="usertype !== 'PA' && paVisitLine(item.value)">{{ paVisitLine(item.value) }}</div>
       </ion-card-content>
     </ion-card>
   </ng-container>
@@ -446,7 +447,14 @@
 <div class="sheet" *ngIf="assignPopupOpen">
   <div class="sheet-grab"></div>
   <div class="sheet-title">Assign schedule to</div>
-  <div class="pa-list">
+  <div class="for-booking" *ngIf="assignBooking">
+    <label class="for-booking-tick"><input type="checkbox" [ngModel]="forBooking" (ngModelChange)="setForBooking($event)"> For the home booking</label>
+    <div *ngIf="assignBooking.PreferredDate">Parent asked for {{ assignBooking.PreferredDate | day:'EEE dd MMM' }}</div>
+    <div *ngIf="assignBooking.Address || assignBooking.City">{{ assignBooking.Address }}{{ assignBooking.Address && assignBooking.City ? ', ' : '' }}{{ assignBooking.City }}</div>
+    <div *ngIf="assignBooking.Comments">&ldquo;{{ assignBooking.Comments }}&rdquo;</div>
+    <div class="for-booking-off" *ngIf="!forBooking && assignBooking.Status === 'Pending'">The home booking stays pending.</div>
+  </div>
+  <div class="pa-list pa-list--short">
     <button type="button" *ngFor="let pa of clinicPAs"
       class="pa-row"
       [class.sel]="pendingAssignPA && pendingAssignPA.Id === pa.Id"
@@ -463,9 +471,9 @@
     </button>
   </div>
   <div class="target-date-block" *ngIf="pendingAssignPA">
-    <div class="target-date-label">Target Date <span class="pa-guidelines-opt">(optional)</span></div>
+    <div class="target-date-label">Target Date <span class="pa-guidelines-opt" *ngIf="!(assignBooking && forBooking)">(optional)</span></div>
     <app-date-input [(ngModel)]="paTargetDate"></app-date-input>
-    <app-schedule-visit [model]="assignVisit" [date]="paTargetDate"></app-schedule-visit>
+    <app-schedule-visit [model]="assignVisit" [date]="paTargetDate" [forced]="!!assignBooking && forBooking"></app-schedule-visit>
   </div>
   <div class="pa-guidelines" *ngIf="pendingAssignPA">
     <div class="pa-guidelines-label">Guidelines for PA <span class="pa-guidelines-opt">(optional)</span></div>
@@ -477,39 +485,7 @@
   </button>
 </div>
 
-<!-- PA Reassign sheet -->
-<div class="sheet-backdrop" *ngIf="reassignPopupOpen" (click)="closeReassignPopup()"></div>
-<div class="sheet" *ngIf="reassignPopupOpen">
-  <div class="sheet-grab"></div>
-  <div class="sheet-title">Reassign schedule to</div>
-  <div class="pa-list">
-    <button type="button" *ngFor="let pa of clinicPAs"
-      class="pa-row"
-      [class.sel]="pendingReassignPA && pendingReassignPA.Id === pa.Id"
-      [class.offshift]="isPaOffShift(pa) || isCurrentReassignPa(pa)"
-      [disabled]="isPaOffShift(pa) || isCurrentReassignPa(pa)"
-      (click)="selectPendingReassign(pa)">
-      <span class="pa-avatar">{{ paInitials(pa.Name) }}</span>
-      <div class="pa-rowtext">
-        <div class="pa-name">{{ pa.Name }}</div>
-        <div class="pa-sub" *ngIf="paSubline(pa)">{{ paSubline(pa) }}</div>
-      </div>
-      <span class="pa-now" *ngIf="isCurrentReassignPa(pa)">Has it now</span>
-      <ion-icon name="checkmark-outline" class="pa-tick"
-        *ngIf="pendingReassignPA && pendingReassignPA.Id === pa.Id"></ion-icon>
-    </button>
-  </div>
-  <div class="target-date-block" *ngIf="pendingReassignPA">
-    <div class="target-date-label">Target Date <span class="pa-guidelines-opt">(optional)</span></div>
-    <app-date-input [(ngModel)]="paTargetDate"></app-date-input>
-    <app-schedule-visit [model]="reassignVisit" [date]="paTargetDate" [forced]="reassignVisitForced"></app-schedule-visit>
-  </div>
-  <div class="pa-guidelines" *ngIf="pendingReassignPA">
-    <div class="pa-guidelines-label">Guidelines for PA <span class="pa-guidelines-opt">(optional)</span></div>
-    <textarea class="pa-guidelines-input" [(ngModel)]="paGuidelines"
-      placeholder="Special instructions or notes for the PA..." rows="2"></textarea>
-  </div>
-  <button type="button" class="sheet-confirm" *ngIf="pendingReassignPA" (click)="confirmReassign()">
-    REASSIGN TO {{ (pendingReassignPA.Name || '').toUpperCase() }}
-  </button>
-</div>
+<!-- Reassign: another PA, or another date or time -->
+<app-reassign-sheet *ngIf="reassignAsg" [asg]="reassignAsg" [pas]="clinicPAs" [preset]="reassignPreset" [bookingId]="reassignBookingId"
+  [given]="reassignGiven" [managerId]="usertype === 'MANAGER' ? managerId : null" [callerUserId]="callerUserId" [securityStamp]="securityStamp"
+  (done)="reassignDone()" (closed)="reassignAsg = null"></app-reassign-sheet>

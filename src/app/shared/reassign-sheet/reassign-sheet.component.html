@@ -1,0 +1,26 @@
+<div class="sheet-backdrop" (click)="close()"></div>
+<div class="sheet" role="dialog" aria-label="Reassign">
+  <div class="sheet-grab"></div>
+  <div class="sheet-title">Reassign</div>
+  <div class="pa-list">
+    <button type="button" *ngFor="let pa of list" class="pa-row" [class.sel]="paId === pa.Id" [class.offshift]="isOff(pa)"
+      [disabled]="isOff(pa)" [attr.aria-pressed]="paId === pa.Id" (click)="pick(pa)">
+      <span class="pa-avatar">{{ initials(pa.Name) }}</span>
+      <span class="pa-name">{{ pa.Name }}</span>
+      <span class="pa-now" *ngIf="isHolder(pa)">Has it now</span>
+    </button>
+  </div>
+  <div class="block">
+    <div class="block-label">Target Date <span *ngIf="!forced">(optional)</span></div>
+    <app-date-input [(ngModel)]="date"></app-date-input>
+    <app-schedule-visit [model]="visit" [date]="date" [forced]="forced"></app-schedule-visit>
+  </div>
+  <div class="block">
+    <div class="block-label">Guidelines for PA <span>(optional)</span></div>
+    <textarea class="guidelines" [(ngModel)]="notes" rows="2" placeholder="Special instructions or notes for the PA..."></textarea>
+  </div>
+  <div class="note" *ngIf="given">Vaccines already marked given stay given. If they were not injected, use Approve &amp; reverse.</div>
+  <div class="note bad" role="alert" *ngIf="error">{{ error }}</div>
+  <button type="button" class="sheet-confirm" [disabled]="busy || !paId || !changed" (click)="save()">{{ buttonText }}</button>
+  <button type="button" class="sheet-cancel" (click)="close()">Close</button>
+</div>
