@@ -488,4 +488,4 @@
 <!-- Reassign: another PA, or another date or time -->
 <app-reassign-sheet *ngIf="reassignAsg" [asg]="reassignAsg" [pas]="clinicPAs" [preset]="reassignPreset" [bookingId]="reassignBookingId"
   [given]="reassignGiven" [managerId]="usertype === 'MANAGER' ? managerId : null" [callerUserId]="callerUserId" [securityStamp]="securityStamp"
-  (done)="reassignDone()" (closed)="reassignAsg = null"></app-reassign-sheet>
+  (done)="reassignDone()" (closed)="reassignClosed($event)"></app-reassign-sheet>

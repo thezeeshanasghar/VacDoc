@@ -612,6 +612,11 @@ export class PaAssignmentTrackingPage {
     }
   }
 
+  // Closed without saving. After a refused save the row may be out of date.
+  reassignClosed(failed: boolean) {
+    if (failed) { this.reassignDone(); } else { this.reassignAsg = null; }
+  }
+
   reassignDone() {
     this.reassignAsg = null;
     this.load();

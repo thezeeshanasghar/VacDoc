@@ -361,4 +361,4 @@
 <!-- Reassign: another PA, or another date or time -->
 <app-reassign-sheet *ngIf="reassignAsg" [asg]="reassignAsg" [pas]="reassignPas" [given]="reassignGiven" [reason]="reassignReason"
   [managerId]="isManager ? requestingManagerId : null" [callerUserId]="callerUserId" [securityStamp]="securityStamp"
-  (done)="reassignDone()" (closed)="reassignAsg = null"></app-reassign-sheet>
+  (done)="reassignDone()" (closed)="reassignClosed($event)"></app-reassign-sheet>

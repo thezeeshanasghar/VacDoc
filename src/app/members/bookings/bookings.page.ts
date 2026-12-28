@@ -286,13 +286,14 @@ export class BookingsPage {
       this.toastService.create('No vaccine group matches this booking. Use Choose group.', 'warning');
       return;
     }
+    // Set before anything is awaited: a quick second tap must not send a second visit.
+    this.assigning = true;
     var notes = (this.paGuidelines || '').trim() || booking.Vaccines || '';
     const callerUserId = this.usertype && this.usertype.Id ? Number(this.usertype.Id) : undefined;
     const securityStamp = await this.storage.get(environment.SECURITY_STAMP);
     // Kept as sent: the doctor may open another booking before the server answers.
     const sent = { paId: this.selectedPAId, date: this.paTargetDate, time: this.assignVisit.windowStart, area: this.assignVisit.area };
     const chosen = this.paList.find((p: any) => p.Id === sent.paId);
-    this.assigning = true;
     // One group only. The assignment itself confirms the booking and notifies the parent.
     this.paService.createAssignment({
       DoctorId: this.doctorId,
@@ -353,6 +354,13 @@ export class BookingsPage {
       this.reassignFor = booking;
       this.reassignAsg = held;
     }, failed);
+  }
+
+  // Closed without saving. After a refused save the visit may have changed, so the list and the "already with" box go.
+  reassignClosed(failed: boolean) {
+    this.reassignAsg = null;
+    this.reassignFor = null;
+    if (failed) { this.blocked = null; this.loadBookings(); }
   }
 
   reassignDone(r: any) {

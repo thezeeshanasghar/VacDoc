@@ -388,4 +388,4 @@
 <!-- "Already with X": another PA, or another date or time, linked to this booking -->
 <app-reassign-sheet *ngIf="reassignAsg" [asg]="reassignAsg" [pas]="paList" [preset]="reassignPreset"
   [bookingId]="reassignFor && reassignFor.Id" [bookingComment]="doctorComment" [callerUserId]="callerUserId" [securityStamp]="securityStamp"
-  (done)="reassignDone($event)" (closed)="reassignAsg = null"></app-reassign-sheet>
+  (done)="reassignDone($event)" (closed)="reassignClosed($event)"></app-reassign-sheet>

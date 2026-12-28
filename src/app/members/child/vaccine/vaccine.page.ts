@@ -2600,6 +2600,11 @@ removal(type: string){
     this.reassignAsg = asg;
   }
 
+  // Closed without saving. After a refused save the card may show a PA who no longer has the visit.
+  reassignClosed(failed: boolean) {
+    if (failed) { this.reassignDone(); } else { this.reassignAsg = null; }
+  }
+
   reassignDone() {
     this.reassignAsg = null;
     this.loadHomeBookings();

@@ -29,7 +29,8 @@ export class ReassignSheetComponent implements OnInit {
   @Input() callerUserId: number;
   @Input() securityStamp: string;
   @Output() done = new EventEmitter<{ paId: number; paName: string; samePa: boolean; date: string; time: string }>();
-  @Output() closed = new EventEmitter<void>();
+  // true when a save failed first: the page behind may be out of date and must load again.
+  @Output() closed = new EventEmitter<boolean>();
 
   list: any[] = [];
   paId: number = null;
@@ -40,6 +41,7 @@ export class ReassignSheetComponent implements OnInit {
   busy = false;
   error = '';
   private before = '';
+  private failed = false;
 
   constructor(private paService: PaService, private toastService: ToastService) { }
 
@@ -91,7 +93,7 @@ export class ReassignSheetComponent implements OnInit {
 
   pick(pa: any) { if (!this.isOff(pa)) { this.paId = pa.Id; } }
 
-  close() { if (!this.busy) { this.closed.emit(); } }
+  close() { if (!this.busy) { this.closed.emit(this.failed); } }
 
   save() {
     if (this.busy || !this.paId || !this.changed) { return; }
@@ -122,10 +124,11 @@ export class ReassignSheetComponent implements OnInit {
           this.done.emit({ paId: this.paId, paName: name, samePa, date: this.date, time: v.on ? v.windowStart : '' });
         } else {
           // The sheet stays open, so nothing typed is lost.
+          this.failed = true;
           this.error = (res && res.Message) || 'Failed to reassign';
         }
       },
-      () => { this.busy = false; this.error = 'Connection lost. Check the visit before trying again.'; }
+      () => { this.busy = false; this.failed = true; this.error = 'Connection lost. Check the visit before trying again.'; }
     );
   }
 }
