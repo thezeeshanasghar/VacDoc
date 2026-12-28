@@ -402,8 +402,10 @@ export class BulkInvoicePage implements OnInit {
     this.bulkService.updateVaccineInvoice(dto).subscribe(
       (res: any) => {
         if (res.IsSuccess) {
-          // "Loading" stays up until the PDF is saved, so nobody taps Save again while the server makes it.
-          this.download(this.childId, this.currentDate, this.consultationfee).then(() => {
+          // "Loading" stays up while the server makes the PDF, so nobody taps Save again, but never longer than
+          // 10 seconds: the money is saved by now, and a slow PDF still arrives by itself after the page moves on.
+          const tenSeconds = new Promise<void>(done => setTimeout(done, 10000));
+          Promise.race([this.download(this.childId, this.currentDate, this.consultationfee), tenSeconds]).then(() => {
             loading.dismiss();
             this.router.navigate(["/members/child/vaccine/" + this.childId]);
           });
