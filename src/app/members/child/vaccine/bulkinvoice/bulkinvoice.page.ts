@@ -13,9 +13,10 @@ import { Downloader, DownloadRequest, NotificationVisibility } from '@ionic-nati
 import { Platform } from '@ionic/angular';
 import { ClinicService } from "src/app/services/clinic.service";
 import { PaService } from "src/app/services/pa.service";
+import { VaccineService } from "src/app/services/vaccine.service";
 import { AuthSession } from 'src/app/services/auth-session';
 import { downloadPdf } from 'src/app/shared/pdf-download';
-import { today, parseDay, toLegacyDay } from 'src/app/shared/time';
+import { today, parseDay, toLegacyDay, addDays } from 'src/app/shared/time';
 @Component({
   selector: "app-bulk",
   templateUrl: "./bulk.page.html",
@@ -58,7 +59,8 @@ export class BulkInvoicePage implements OnInit {
     public platform: Platform,
     private invoiceService: InvoiceService,
     private clinicService: ClinicService,
-    private paService: PaService
+    private paService: PaService,
+    private vaccineService: VaccineService
   ) { }
 
   hasActiveValidations(): boolean {
@@ -110,15 +112,37 @@ export class BulkInvoicePage implements OnInit {
 
   loadInvoiceStatus() {
     if (!this.doctorId || !this.childId || !this.bulkData) { return; }
-    // The status is kept by GIVEN date (the route holds the due date), and only a visit with its own
-    // invoice has one: another visit given the same day must not answer for this one.
+    // The status is kept by GIVEN date (the route holds the due date). Another visit given the same day
+    // must not answer for this one.
     const linked = this.bulkData.find((x: any) => !!x.InvoiceSubmissionId);
     const givenDay = this.resolveInvoiceDate();
-    if (!linked || !givenDay) { this.invoiceStatus = { isSubmitted: false, editCount: 0, canEdit: true }; return; }
-    this.bulkService.getInvoiceStatus(this.childId, this.doctorId, givenDay, linked.InvoiceSubmissionId).subscribe({
+    this.invoiceStatus = { isSubmitted: false, editCount: 0, canEdit: true };
+    if (!givenDay) { return; }
+    const ask = (invoiceId?: number) => this.bulkService.getInvoiceStatus(this.childId, this.doctorId, givenDay, invoiceId).subscribe({
       next: (res: any) => { this.invoiceStatus = res || { isSubmitted: false, editCount: 0, canEdit: true }; },
       error: () => {}
     });
+    if (linked) { ask(linked.InvoiceSubmissionId); return; }
+    // The server answers for the day before and after too.
+    this.linkedDays().then(days => {
+      if (![addDays(givenDay, -1), givenDay, addDays(givenDay, 1)].some(d => days.has(d))) { ask(); }
+    }).catch(() => {});
+  }
+
+  // Old invoices were saved before a dose carried its invoice id, so they can only be found by day. The day also
+  // answers for any other visit, so it is used only when no visit with its own invoice was given that day (the
+  // visit card on the vaccine page follows the same rule). These are the days that rule out.
+  private linkedDaysRequest: Promise<Set<string>> = null;
+  private linkedDays(): Promise<Set<string>> {
+    if (!this.linkedDaysRequest) {
+      this.linkedDaysRequest = this.vaccineService.getVaccinationById(this.childId).toPromise().then((res: any) => {
+        if (!res || !res.IsSuccess || !Array.isArray(res.ResponseData)) { throw new Error('no schedule'); }
+        return new Set<string>(res.ResponseData
+          .filter((v: any) => v.IsDone && v.InvoiceSubmissionId && v.GivenDate)
+          .map((v: any) => parseDay(v.GivenDate)));
+      });
+    }
+    return this.linkedDaysRequest;
   }
 
   loadInvoiceWarning() {
@@ -189,15 +213,24 @@ export class BulkInvoicePage implements OnInit {
     if (!this.childId || !this.bulkData || this.bulkData.length === 0) { return; }
     // Only this visit's own invoice may answer: another visit given the same day would put its fee here (even 0).
     const linked = this.bulkData.find((x: any) => !!x.InvoiceSubmissionId);
-    if (!linked) { return; }
     const dateStr = this.resolveInvoiceDateForDisplay();
-    this.invoiceService.getConsultationFeeForVisit(Number(this.childId), dateStr, linked.InvoiceSubmissionId).subscribe(res => {
-      if (res && res.IsSuccess) {
+    const ask = (day: string, invoiceId?: number): Promise<boolean> =>
+      this.invoiceService.getConsultationFeeForVisit(Number(this.childId), day, invoiceId).toPromise().then((res: any) => {
+        if (!res || !res.IsSuccess) { return false; }
         this.visitFeeLoaded = true;
         this.fg.controls['ConsultationFee'].setValue(res.ResponseData);
         this.fg.controls['IsConsultationFee'].setValue(true);
-      }
-    });
+        return true;
+      });
+    // Saving with the wrong fee overwrites the one the parent was charged, so a failed check is said aloud.
+    const failed = () => this.toastService.create("Could not check this visit's saved fee. Check the fee before you save.", 'danger');
+    if (linked) { ask(dateStr, linked.InvoiceSubmissionId).catch(failed); return; }
+    // The save picks up an old invoice dated one day either side too, so the form looks at the same three days.
+    this.linkedDays().then(linkedDays => {
+      if (linkedDays.has(dateStr)) { return false; }
+      return [dateStr, addDays(dateStr, -1), addDays(dateStr, 1)].filter(day => !linkedDays.has(day))
+        .reduce((search, day) => search.then(found => found || ask(day)), Promise.resolve(false));
+    }).catch(failed);
   }
 
   setConsultationFeeFromClinic(clinic: any) {
