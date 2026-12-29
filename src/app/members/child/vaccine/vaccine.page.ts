@@ -128,6 +128,8 @@ export class VaccinePage {
   get showPayment(): boolean { return this.canCollectPayment && this.doctorId === 1; }
   invoiceExistsMap: { [date: string]: boolean } = {};
   invoiceAmountMap: { [date: string]: number } = {};
+  // Total by invoice id: one date can hold doses of two invoices, so the ungive popup reads the dose's own.
+  private invoiceTotalById: { [invoiceId: number]: number } = {};
   // Stage-4 (paid) override support (spec §3.4a): per-date invoice ownership/edit
   // window, from the existing GET schedule/invoice-status endpoint (already used
   // by bulkinvoice.page.ts) — no new backend endpoint needed.
@@ -561,11 +563,36 @@ export class VaccinePage {
     return days <= 0 ? 'overdue' : `overdue ${days}d`;
   }
 
+  // What a doctor ungive does to the invoice, said before it happens. Same rules as the server
+  // (VaccineAPI Services/DoctorUngive.cs): other given doses remain = the total drops by this dose's own
+  // amount; the last given dose = the invoice is cancelled and kept. An invoice is never deleted.
+  private doctorUngiveInvoiceText(v: any, doseName: string): string {
+    const rs = (n: number) => 'Rs ' + n.toLocaleString();
+    if (!v.InvoiceSubmissionId) { return 'This dose is not linked to an invoice, so no invoice changes.'; }
+    const total = this.invoiceTotalById[v.InvoiceSubmissionId];
+    const known = typeof total === 'number';
+    const others = this.vaccine.filter((x: any) =>
+      x.Id !== v.Id && x.IsDone && x.InvoiceSubmissionId === v.InvoiceSubmissionId);
+    if (others.length === 0) {
+      return 'This is the last vaccine on the invoice' + (known ? ' (' + rs(total) + ')' : '')
+        + ', so the invoice is cancelled and kept on record.';
+    }
+    const comesOff = doseName + ' comes off the invoice';
+    const hasAmount = typeof v.Amount === 'number';
+    if (!known) { return comesOff + '.'; }
+    if (!hasAmount) { return comesOff + '. It has no saved amount, so the total stays ' + rs(total) + '.'; }
+    if (v.Amount <= 0) { return comesOff + '. The total stays ' + rs(total) + '.'; }
+    // An old total that does not cover its own doses: the server stops at the visit fee, so give no figure here.
+    const rest = others.reduce((sum: number, x: any) => sum + (x.Amount || 0), 0);
+    if (total - v.Amount < rest) { return comesOff + ' and its total is reduced.'; }
+    return comesOff + ': ' + rs(total) + ' becomes ' + rs(total - v.Amount) + '.';
+  }
+
   // ── Guarded ungive (spec §3.4, §7.3) ──────────────────────────────────────
   // Stage 2 (given, not invoiced): instant. Stage 3 (invoiced): confirm dialog
   // that spells out the invoice + stock-restore consequence before proceeding.
   // Stage 4 (paid): only reachable via canOverridePaidUngive() — a stronger
-  // confirm naming the paid amount, since this also voids a paid invoice.
+  // confirm that says what happens to the paid invoice.
   async requestUngive(v: any, date: string) {
     if (v.IsPaymentCollected) {
       await this.confirmUngivePaid(v, date);
@@ -577,21 +604,21 @@ export class VaccinePage {
       await this.UnfillVaccine(v.Id);
       return;
     }
-    // Stage 3 — guarded confirm. Doctor ungive deletes the invoice immediately; PA ungive
+    // Stage 3 — guarded confirm. Doctor ungive reduces or cancels the invoice immediately; PA ungive
     // leaves it intact and sends it to the doctor's Pending Reversal Approvals queue instead
     // — same asymmetry as everywhere else ungive is trusted-vs-reviewed by actor.
     const batch = v.BatchNo || v.LotNo || v.Batch || 'this batch';
     const doseName = (v.Dose && v.Dose.Name) ? v.Dose.Name : 'this dose';
     const amt = this.invoiceAmountMap[date];
     const amtLabel = amt > 0 ? ' (currently Rs ' + amt.toLocaleString() + ')' : '';
-    const invoiceStr = this.usertype === 'DOCTOR'
-      ? ' The invoice for this visit' + amtLabel + ' will be deleted.'
-      : ' The invoice for this visit' + amtLabel + ' will be sent to the doctor for review before it\'s changed.';
+    const message = this.usertype === 'DOCTOR'
+      ? this.doctorUngiveInvoiceText(v, doseName) + ' Stock goes back only if this dose was taken from your stock.'
+      : 'This dose is on the invoice for this visit. The invoice for this visit' + amtLabel
+        + ' will be sent to the doctor for review before it\'s changed. Stock for ' + batch + ' will be restored.';
     const alert = await this.alertController.create({
       header: 'Ungive ' + doseName + '?',
       cssClass: 'vac-confirm',
-      message:
-        'This dose is on the invoice for this visit.' + invoiceStr + ' Stock for ' + batch + ' will be restored.',
+      message,
       buttons: [
         { text: 'Keep', role: 'cancel', cssClass: 'alert-btn-neutral' },
         {
@@ -611,18 +638,18 @@ export class VaccinePage {
     const isDoctor = this.usertype === 'DOCTOR';
     const remaining = isDoctor ? '' : (' You have ' + (2 - (v.UngiveCount || 0)) + ' same-day ungive(s) left. This is logged for the doctor to review.');
     const invoiceAction = isDoctor
-      ? 'Ungiving will permanently delete the invoice and mark this dose due again.'
+      ? this.doctorUngiveInvoiceText(v, doseName) + ' The dose will be due again.'
       : 'Ungiving will mark this dose due again and send the invoice to the doctor for approval before anything is changed.';
     const alert = await this.alertController.create({
       header: 'Ungive paid dose?',
       cssClass: 'vac-confirm',
       message:
-        doseName + ' was invoiced and marked paid' + amtStr + '. ' + invoiceAction +
+        (isDoctor ? doseName + ' is marked paid. ' : doseName + ' was invoiced and marked paid' + amtStr + '. ') + invoiceAction +
         ' This cannot be undone from here.' + remaining,
       buttons: [
         { text: 'Cancel', role: 'cancel', cssClass: 'alert-btn-neutral' },
         {
-          text: isDoctor ? 'Ungive & delete invoice' : 'Ungive & send for review',
+          text: isDoctor ? 'Ungive' : 'Ungive & send for review',
           cssClass: 'alert-btn-danger',
           handler: () => { this.UnfillVaccine(v.Id); }
         }
@@ -1833,6 +1860,7 @@ removal(type: string){
   private async loadInvoiceExistence() {
     this.invoiceExistsMap = {};
     this.invoiceAmountMap = {};
+    this.invoiceTotalById = {};
     const childId = Number(this.childId);
     const grouped: any = this.dataGrouping;
     // Check all dates that have at least one given vaccine — EPI included, invoice existence is the only gate
@@ -1898,7 +1926,10 @@ removal(type: string){
       const res = invoiceTotalsById.get(invoiceId);
       if (res && res.IsSuccess) {
         this.invoiceExistsMap[date] = true;
-        if (typeof res.ResponseData === 'number') { this.invoiceAmountMap[date] = res.ResponseData; }
+        if (typeof res.ResponseData === 'number') {
+          this.invoiceAmountMap[date] = res.ResponseData;
+          this.invoiceTotalById[invoiceId] = res.ResponseData;
+        }
       }
     });
 
