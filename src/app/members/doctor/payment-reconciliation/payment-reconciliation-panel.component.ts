@@ -195,7 +195,6 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
 
     this.load();
     this.loadPendingReversals();
-    this.loadOutstanding();
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -354,6 +353,8 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
     this.selectedRecordIds = new Set();
     if (!this.doctorId) { return; }
     this.loading = true;
+    // Confirm, void and reverse all reload through here, and they change what each PA still holds.
+    this.loadOutstanding();
     this.selectedIds = new Set();
     this.selectedSaleBills = new Set();
 
@@ -1053,8 +1054,16 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
         .reduce((sum, o) => sum + (o.PendingCash || 0), 0);
     }
     return this.filteredRows
-      .filter(r => !r.IsConfirmed && r.PaymentMode === 'Cash')
+      .filter(r => this.isHeldCash(r))
       .reduce((s, r) => s + (r.Amount || 0), 0);
+  }
+
+  // Same rule as the server's HeldCash (PaCashHandoverController): change both together. Not confirmed and
+  // not Online; an invoice with no method saved counts as cash, a direct sale only once cash is recorded.
+  private isHeldCash(r: PaymentRow): boolean {
+    if (r.IsConfirmed) { return false; }
+    if (r.RowType === 'Invoice') { return r.PaymentMode !== 'Online'; }
+    return r.RowType === 'DirectSale' && r.PaymentMode === 'Cash';
   }
 
   get onlinePayments(): number {
@@ -1223,6 +1232,7 @@ export class PaymentReconciliationPanelComponent implements OnInit, OnChanges, O
                   row.IsConfirmed = true;
                   row.ConfirmedAt = nowInstant().toISOString(); // time-ok
                   this.toastService.create('Payment confirmed', 'success');
+                  this.loadOutstanding();
                 } else {
                   this.toastService.create((res && res.Message) || 'Failed to confirm', 'danger');
                 }
