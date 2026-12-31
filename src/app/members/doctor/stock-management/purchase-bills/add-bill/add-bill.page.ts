@@ -6,6 +6,7 @@ import { StockService } from 'src/app/services/stock.service';
 import { SupplierService } from 'src/app/services/supplier.service';
 import { BrandService } from 'src/app/services/brand.service';
 import { ToastService } from 'src/app/shared/toast.service';
+import { RequestIds } from 'src/app/shared/request-ids';
 import { environment } from 'src/environments/environment';
 import { today as todayDay } from 'src/app/shared/time';
 
@@ -56,6 +57,8 @@ export class AddBillPage {
   get totalPayable(): number {
     return Math.round((this.subtotal + this.awtAmount) * 100) / 100;
   }
+
+  private requestIds = new RequestIds();
 
   constructor(
     private stockService: StockService,
@@ -237,7 +240,7 @@ export class AddBillPage {
     const loading = await this.loadingController.create({ message: 'Saving...' });
     await loading.present();
 
-    const payload = {
+    const payload: any = {
       BillNo: this.billNo || null,
       BillDate: this.billDate,
       SupplierId: this.supplierId || null,
@@ -260,11 +263,14 @@ export class AddBillPage {
       SecurityStamp: this.securityStamp || undefined
     };
 
+    payload.ClientRequestId = this.requestIds.idFor(payload);
+
     this.stockService.createBill(payload).subscribe(
       (res: any) => {
         loading.dismiss();
         if (res.IsSuccess) {
           this.toastService.create('Bill saved — ' + res.ResponseData.BillNo, 'success');
+          this.requestIds.clear();
           this.router.navigate(['/members/doctor/stock-management/purchase-bills']);
         } else {
           this.toastService.create(res.Message || 'Failed to save', 'danger');

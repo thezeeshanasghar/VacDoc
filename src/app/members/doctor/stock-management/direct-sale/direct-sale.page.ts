@@ -5,6 +5,7 @@ import { StockService } from 'src/app/services/stock.service';
 import { BrandService } from 'src/app/services/brand.service';
 import { PaService } from 'src/app/services/pa.service';
 import { ToastService } from 'src/app/shared/toast.service';
+import { RequestIds } from 'src/app/shared/request-ids';
 import { environment } from 'src/environments/environment';
 import { diffDays as diffDaysBetween, formatDay, parseDay, today as todayDay } from 'src/app/shared/time';
 
@@ -119,6 +120,8 @@ export class DirectSalePage {
     }
     return total;
   }
+
+  private requestIds = new RequestIds();
 
   constructor(
     private stockService: StockService,
@@ -371,7 +374,7 @@ export class DirectSalePage {
       });
     }
 
-    var payload = {
+    var payload: any = {
       DoctorId: this.doctorId,
       ClinicId: this.clinicId,
       ClientName: this.clientName,
@@ -387,12 +390,15 @@ export class DirectSalePage {
       SecurityStamp: this.securityStamp || undefined
     };
 
+    payload.ClientRequestId = this.requestIds.idFor(payload);
+
     var self = this;
     this.stockService.createDirectSale(payload).subscribe(
       function(res: any) {
         loading.dismiss();
         if (res.IsSuccess) {
           self.toastService.create('Sale recorded successfully', 'success');
+          self.requestIds.clear();
           self.rememberLastSelectedPa();
           self.resetForm();
           self.loadHistory();

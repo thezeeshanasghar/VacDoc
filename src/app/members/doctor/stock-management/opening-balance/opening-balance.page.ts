@@ -4,6 +4,7 @@ import { Storage } from '@ionic/storage';
 import { StockService } from 'src/app/services/stock.service';
 import { BrandService } from 'src/app/services/brand.service';
 import { ToastService } from 'src/app/shared/toast.service';
+import { RequestIds } from 'src/app/shared/request-ids';
 import { environment } from 'src/environments/environment';
 
 interface OpeningRow {
@@ -26,6 +27,7 @@ export class OpeningBalancePage {
   clinics: any[] = [];
 
   rows: OpeningRow[] = [];
+  private requestIds = new RequestIds();
 
   // Brand picker modal — operates on the row at activeRowIndex (same UX as Adjust Stock)
   activeRowIndex: number = -1;
@@ -141,13 +143,15 @@ export class OpeningBalancePage {
   private async submit(lines: any[]) {
     const loading = await this.loadingController.create({ message: 'Recording opening stock...' });
     await loading.present();
-    const dto = { DoctorId: this.doctorId, ClinicId: this.clinicId, Lines: lines };
+    const dto: any = { DoctorId: this.doctorId, ClinicId: this.clinicId, Lines: lines };
+    dto.ClientRequestId = this.requestIds.idFor(dto);
     this.stockService.postOpeningBalance(dto).subscribe(
       (res: any) => {
         loading.dismiss();
         if (res && res.IsSuccess) {
           this.toastService.create(res.Message || 'Opening stock recorded.', 'success');
           this.rows = [this.newRow()];
+          this.requestIds.clear();
         } else {
           this.toastService.create((res && res.Message) || 'Failed to record opening stock', 'danger');
         }

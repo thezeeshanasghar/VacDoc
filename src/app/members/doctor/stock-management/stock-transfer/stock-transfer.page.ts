@@ -4,6 +4,7 @@ import { Storage } from '@ionic/storage';
 import { StockService } from 'src/app/services/stock.service';
 import { BrandService } from 'src/app/services/brand.service';
 import { ToastService } from 'src/app/shared/toast.service';
+import { RequestIds } from 'src/app/shared/request-ids';
 import { environment } from 'src/environments/environment';
 import { diffDays as diffDaysBetween, formatDay, parseDay, today as todayDay } from 'src/app/shared/time';
 
@@ -113,6 +114,8 @@ export class StockTransferPage {
   get grandTotal(): number {
     return this.subTotal + this.awtAmount;
   }
+
+  private requestIds = new RequestIds();
 
   constructor(
     private stockService: StockService,
@@ -351,7 +354,7 @@ export class StockTransferPage {
       });
     }
 
-    var payload = {
+    var payload: any = {
       DoctorId: this.doctorId,
       FromClinicId: this.fromClinicId,
       ToClinicId: this.toClinicId,
@@ -365,12 +368,15 @@ export class StockTransferPage {
       SecurityStamp: this.securityStamp || undefined
     };
 
+    payload.ClientRequestId = this.requestIds.idFor(payload);
+
     var self = this;
     this.stockService.createTransfer(payload).subscribe(
       function(res: any) {
         loading.dismiss();
         if (res.IsSuccess) {
           self.toastService.create('Transfer recorded successfully', 'success');
+          self.requestIds.clear();
           self.resetItems();
           self.loadHistory();
           self.loadBrands();

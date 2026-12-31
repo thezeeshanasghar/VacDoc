@@ -4,10 +4,12 @@ import { Storage } from '@ionic/storage';
 import { StockService } from 'src/app/services/stock.service';
 import { BrandService } from 'src/app/services/brand.service';
 import { ToastService } from 'src/app/shared/toast.service';
+import { RequestIds } from 'src/app/shared/request-ids';
 import { environment } from 'src/environments/environment';
 import { diffDays as diffDaysBetween, formatDay, parseDay, today as todayDay } from 'src/app/shared/time';
 
 interface AdjustmentRow {
+  uid: number;   // stays with the row while it is on the form (see RequestIds)
   adjustType: string;
   brandId: number;
   brandSearch: string;
@@ -86,6 +88,9 @@ export class AdjustStockPage {
     );
   }
 
+  private lastRowUid = 0;
+  private requestIds = new RequestIds();
+
   constructor(
     private stockService: StockService,
     private brandService: BrandService,
@@ -126,6 +131,7 @@ export class AdjustStockPage {
 
   newRow(): AdjustmentRow {
     return {
+      uid: ++this.lastRowUid,
       adjustType: 'Increase',
       brandId: null,
       brandSearch: '',
@@ -347,6 +353,9 @@ export class AdjustStockPage {
         CallerUserId: this.callerUserId || undefined,
         SecurityStamp: this.securityStamp || undefined
       };
+      // Taken before the backlog answer is added, so the answered retry below is the same request. The ids stay
+      // until every row is saved: after "2 saved, failed: X" pressing Save again does not repeat the saved rows.
+      payload.ClientRequestId = this.requestIds.idFor(payload, row.uid);
 
       try {
         const res: any = await this.stockService.createAdjustment(payload).toPromise();
@@ -446,6 +455,7 @@ export class AdjustStockPage {
   }
 
   resetForm() {
+    this.requestIds.clear();
     this.rows = [this.newRow()];
     this.setTodayDate();
   }
