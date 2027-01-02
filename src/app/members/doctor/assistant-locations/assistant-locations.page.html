@@ -17,7 +17,7 @@
         <label><input type="checkbox" [(ngModel)]="showAll" (change)="onShowAllChange()"> Show all trails</label>
         <a class="kmlink" routerLink="/members/doctor/assistant-km">KM report</a>
         <a class="kmlink" routerLink="/members/doctor/todays-route">Today's Route</a>
-        <label class="day">Day <input type="date" [(ngModel)]="date" [max]="maxDate" (change)="onDateChange()"></label>
+        <div class="day">Day <app-date-input [(ngModel)]="date" [max]="maxDate" (dateChange)="onDateChange()"></app-date-input></div>
         <div class="mute" *ngIf="kmError">KM figures unavailable right now.</div>
       </div>
       <div class="pa" *ngFor="let a of assistants" [class.sel]="checked[a.paId]" [style.border-left-color]="colorOf(a)" (click)="toggle(a)">

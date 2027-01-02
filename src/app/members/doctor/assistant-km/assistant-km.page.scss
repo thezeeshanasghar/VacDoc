@@ -1,5 +1,7 @@
 .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; background: #fff; border-bottom: 1px solid #dbe4e5; }
 .grow { flex: 1; }
+.day { display: inline-flex; align-items: center; gap: 6px; }
+.day app-date-input { width: 140px; }
 .chip { border: 1px solid #dbe4e5; border-radius: 8px; padding: 5px 11px; font-size: 12px; background: #fff; cursor: pointer; }
 .chip.on { background: #0f5b63; color: #fff; border-color: #0f5b63; }
 .btn { background: #0f5b63; color: #fff; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }

@@ -16,8 +16,8 @@
     <span class="btn" (click)="exportCsv()">Export CSV</span>
   </div>
   <div class="bar" *ngIf="range === 'custom'">
-    <label>From <input type="date" [(ngModel)]="from"></label>
-    <label>To <input type="date" [(ngModel)]="to"></label>
+    <div class="day">From <app-date-input [(ngModel)]="from"></app-date-input></div>
+    <div class="day">To <app-date-input [(ngModel)]="to"></app-date-input></div>
     <span class="btn" (click)="load()">Show</span>
   </div>
 

@@ -10,7 +10,8 @@
 .empty { padding: 16px; color: #5d7376; }
 .trailbar { padding: 10px 14px; }
 .foot { padding: 4px 14px; margin: 0; }
-.day { margin-left: 12px; }
+.day { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0 12px; }
+.day app-date-input { width: 140px; }
 .km { float: right; font-weight: 700; color: #0f5b63; }
 .kmlink { margin-left: 12px; padding: 4px 10px; border-radius: 8px; background: #0f5b63; color: #fff; font-size: 12px; font-weight: 600; text-decoration: none; }
 .warn { cursor: pointer; color: #c98a0a; }

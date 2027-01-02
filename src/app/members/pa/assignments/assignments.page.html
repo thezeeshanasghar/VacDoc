@@ -161,10 +161,10 @@
     <span class="rad" [class.on]="cancelCode === 'MOVE'"></span>
     <div [class.picked]="cancelCode === 'MOVE'">Family wants another day<small>Moves the visit. It stays yours.</small></div>
   </div>
-  <label class="cancel-fld" *ngIf="cancelCode === 'MOVE'">
+  <div class="cancel-fld" *ngIf="cancelCode === 'MOVE'">
     <span>New date</span>
-    <input type="date" [min]="minMoveDate" [(ngModel)]="moveDate">
-  </label>
+    <app-date-input class="cancel-date" [min]="minMoveDate" [(ngModel)]="moveDate"></app-date-input>
+  </div>
 
   <div class="cancel-opt" (click)="pickCancelCode('CANT_REACH')">
     <span class="rad" [class.on]="cancelCode === 'CANT_REACH'"></span>
